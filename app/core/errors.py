@@ -111,6 +111,13 @@ class SeatLost(DomainError):
     message = "O assento deixou de ser seu antes da confirmação. O valor será estornado."
 
 
+class RouteFareUnavailable(DomainError):
+    # Bad catalog data, not the passenger's fault: a server error, never a cheaper ticket.
+    status_code = 500
+    code = "route_fare_unavailable"
+    message = "Não foi possível calcular o preço deste trecho."
+
+
 class Unauthorized(DomainError):
     status_code = 401
     headers = {"WWW-Authenticate": "Bearer"}

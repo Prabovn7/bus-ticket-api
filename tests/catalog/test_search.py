@@ -1,9 +1,9 @@
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
-from app.catalog.models import City
+from app.catalog.models import City, RouteStop
 from scripts.seed import seed
 
 FIRST_DAY = date(2026, 10, 20)
@@ -145,3 +145,19 @@ def test_list_cities_sorted_by_name(client):
     names = [city["name"] for city in response.json()]
     assert names == ["Campinas", "Ribeirão Preto", "São Paulo", "Uberaba"]
     assert set(response.json()[0]) == {"id", "name", "uf"}
+
+
+def test_search_fails_loudly_on_a_missing_price(client, session):
+    # Campinas -> Ribeirão Preto loses its price, so São Paulo -> Uberaba crosses
+    # a leg with no price. It must fail, never come out cheaper.
+    session.execute(
+        update(RouteStop)
+        .where(RouteStop.city_id == city_id(session, "Campinas"))
+        .values(price_to_next_cents=None)
+    )
+    session.commit()
+
+    response = search(client, session, "São Paulo", "Uberaba", "2026-10-20")
+
+    assert response.status_code == 500
+    assert response.json()["code"] == "route_fare_unavailable"
