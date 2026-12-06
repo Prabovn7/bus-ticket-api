@@ -45,6 +45,12 @@ class InvalidSeat(DomainError):
     message = "Este assento não existe nesta viagem."
 
 
+class InvalidStretch(DomainError):
+    status_code = 422
+    code = "invalid_stretch"
+    message = "Escolha uma origem anterior ao destino nesta viagem."
+
+
 class SeatUnavailable(DomainError):
     status_code = 409
     code = "seat_unavailable"
