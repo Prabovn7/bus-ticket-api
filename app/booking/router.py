@@ -40,7 +40,15 @@ def _hold_out(reservation: Reservation, now: datetime) -> ReservationOut:
 def create_hold(
     trip_id: int, body: HoldIn, session: SessionDep, user: CurrentUser, clock: ClockDep
 ):
-    reservation = service.hold_seat(session, clock, user.id, trip_id, body.seat_number)
+    reservation = service.hold_seat(
+        session,
+        clock,
+        user.id,
+        trip_id,
+        body.seat_number,
+        origin_position=body.origin_position,
+        destination_position=body.destination_position,
+    )
     return _hold_out(reservation, clock.now())
 
 

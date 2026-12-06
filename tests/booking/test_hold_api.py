@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import func, select
@@ -98,3 +98,45 @@ def test_reservation_always_belongs_to_the_logged_in_user(client, session, user,
     assert response.status_code == 201
     reservation = session.get(Reservation, response.json()["id"])
     assert reservation.user_id == user.id
+
+
+# Stretches over HTTP. Campinas (stop 2) is left at 09:00 UTC on 2026-11-21.
+
+
+def at(clock, moment: datetime) -> None:
+    clock.advance(moment - clock.now())
+
+
+def test_hold_a_stretch_over_http(client, trip, headers):
+    response = hold(client, trip, headers, origin_position=2, destination_position=3)
+
+    assert response.status_code == 201
+    body = response.json()
+    assert (body["origin_position"], body["destination_position"]) == (2, 3)
+    assert body["price_cents"] == 3000
+
+
+def test_hold_with_only_origin_returns_422(client, session, trip, headers):
+    response = hold(client, trip, headers, origin_position=2)
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "invalid_stretch"
+    assert count(session, Reservation) == 0
+
+
+def test_hold_on_a_departed_origin_returns_409(client, clock, trip, headers):
+    at(clock, datetime(2026, 11, 21, 9, 0, tzinfo=UTC))
+
+    response = hold(client, trip, headers, origin_position=2, destination_position=3)
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "trip_already_departed"
+
+
+def test_a_later_origin_is_still_on_sale_over_http(client, clock, trip, headers):
+    at(clock, datetime(2026, 11, 21, 9, 0, tzinfo=UTC))
+
+    response = hold(client, trip, headers, origin_position=3, destination_position=4)
+
+    assert response.status_code == 201
+    assert response.json()["price_cents"] == 2490

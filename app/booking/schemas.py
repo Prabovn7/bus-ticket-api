@@ -6,6 +6,10 @@ from pydantic import BaseModel, ConfigDict
 
 class HoldIn(BaseModel):
     seat_number: int
+    # Both or neither: neither means the whole trip. The service checks the
+    # pair against the trip's stops (InvalidStretch, 422).
+    origin_position: int | None = None
+    destination_position: int | None = None
 
 
 class ReservationOut(BaseModel):
