@@ -130,6 +130,9 @@ describe('TripPage: reservar o assento', () => {
     await pickSeat(user)
     await user.click(screen.getByRole('button', { name: 'Reservar assento 7' }))
     await screen.findByRole('timer')
+    // O cronômetro aparece antes de o efeito criar o intervalo. Avançar o relógio falso antes
+    // disso perde o tempo avançado, então espera o intervalo existir.
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1))
 
     act(() => {
       vi.advanceTimersByTime(60_000)
