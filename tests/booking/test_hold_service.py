@@ -1,5 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import create_engine, func, select
@@ -7,7 +7,13 @@ from sqlalchemy.orm import Session
 
 from app.booking.models import Reservation, ReservationStatus, SeatLeg
 from app.booking.service import hold_seat
-from app.core.errors import InvalidSeat, SeatUnavailable, TripNotFound
+from app.core.errors import (
+    InvalidSeat,
+    InvalidStretch,
+    SeatUnavailable,
+    TripAlreadyDeparted,
+    TripNotFound,
+)
 from app.users.models import User
 
 ATTEMPTS = 100
@@ -16,6 +22,20 @@ SEAT = 7
 
 def count(session, model) -> int:
     return session.scalar(select(func.count()).select_from(model))
+
+
+def legs_of(session, reservation) -> list[int]:
+    return list(
+        session.scalars(
+            select(SeatLeg.leg_index)
+            .where(SeatLeg.reservation_id == reservation.id)
+            .order_by(SeatLeg.leg_index)
+        )
+    )
+
+
+def move_to(clock, moment: datetime) -> None:
+    clock.advance(moment - clock.now())
 
 
 def test_hold_reserves_every_leg_of_the_trip(session, clock, trip, user):
@@ -87,6 +107,66 @@ def test_hold_is_all_or_nothing(session, clock, trip, user):
 
     assert count(session, Reservation) == 1
     assert count(session, SeatLeg) == 1
+
+
+# Stretches. The `trip` fixture leaves São Paulo (stop 1) at 08:00 UTC on
+# 2026-11-21 and Campinas (stop 2) at 09:00. Legs: 2500, 3000, 2490.
+
+
+def test_partial_hold_takes_only_its_legs(session, clock, trip, user):
+    reservation = hold_seat(
+        session, clock, user.id, trip.id, SEAT, origin_position=2, destination_position=3
+    )
+
+    assert (reservation.origin_position, reservation.destination_position) == (2, 3)
+    assert reservation.price_cents == 3000
+    assert legs_of(session, reservation) == [2]
+
+
+@pytest.mark.parametrize(("origin", "destination"), [(3, 3), (2, 5), (2, None)])
+def test_invalid_stretch_is_rejected(session, clock, trip, user, origin, destination):
+    with pytest.raises(InvalidStretch):
+        hold_seat(
+            session,
+            clock,
+            user.id,
+            trip.id,
+            SEAT,
+            origin_position=origin,
+            destination_position=destination,
+        )
+    assert count(session, Reservation) == 0
+    assert count(session, SeatLeg) == 0
+
+
+def test_origin_is_on_sale_until_it_departs(session, clock, trip, user):
+    move_to(clock, datetime(2026, 11, 21, 8, 59, tzinfo=UTC))
+
+    reservation = hold_seat(
+        session, clock, user.id, trip.id, SEAT, origin_position=2, destination_position=3
+    )
+
+    assert legs_of(session, reservation) == [2]
+
+
+def test_departed_origin_is_rejected(session, clock, trip, user):
+    move_to(clock, datetime(2026, 11, 21, 9, 0, tzinfo=UTC))
+
+    with pytest.raises(TripAlreadyDeparted):
+        hold_seat(session, clock, user.id, trip.id, SEAT, origin_position=2, destination_position=3)
+    assert count(session, Reservation) == 0
+
+
+def test_later_origin_is_still_on_sale(session, clock, trip, user):
+    # The bus has left Campinas, but Ribeirão Preto (stop 3) is still ahead.
+    move_to(clock, datetime(2026, 11, 21, 9, 0, tzinfo=UTC))
+
+    reservation = hold_seat(
+        session, clock, user.id, trip.id, SEAT, origin_position=3, destination_position=4
+    )
+
+    assert reservation.price_cents == 2490
+    assert legs_of(session, reservation) == [3]
 
 
 def test_hundred_simultaneous_holds_on_one_seat_produce_exactly_one_winner(

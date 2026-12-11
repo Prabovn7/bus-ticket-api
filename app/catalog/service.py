@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import Interval, func, select
 from sqlalchemy.orm import Session, aliased
 
+from app.catalog.fares import check_fare
 from app.catalog.models import City, RouteStop, Trip
 from app.catalog.schemas import TripResult
 from app.core.errors import CityNotFound, InvalidSearch
@@ -45,13 +46,21 @@ def search_trips(
 
     departure = _plus_minutes(Trip.departure_at, origin_stop.offset_minutes)
     arrival = _plus_minutes(Trip.departure_at, destination_stop.offset_minutes)
+    in_stretch = (
+        leg.route_id == origin_stop.route_id,
+        leg.position >= origin_stop.position,
+        leg.position < destination_stop.position,
+    )
     price = (
         select(func.sum(leg.price_to_next_cents))
-        .where(
-            leg.route_id == origin_stop.route_id,
-            leg.position >= origin_stop.position,
-            leg.position < destination_stop.position,
-        )
+        .where(*in_stretch)
+        .correlate(origin_stop, destination_stop)
+        .scalar_subquery()
+    )
+    # COUNT(column) skips NULL: fewer priced legs than legs means a missing price.
+    priced_legs = (
+        select(func.count(leg.price_to_next_cents))
+        .where(*in_stretch)
         .correlate(origin_stop, destination_stop)
         .scalar_subquery()
     )
@@ -62,6 +71,9 @@ def search_trips(
             departure.label("departure_at"),
             arrival.label("arrival_at"),
             price.label("price_cents"),
+            priced_legs.label("priced_legs"),
+            origin_stop.position.label("origin_position"),
+            destination_stop.position.label("destination_position"),
             Trip.capacity,
         )
         .select_from(Trip)
@@ -79,4 +91,15 @@ def search_trips(
         )
         .order_by(departure)
     )
-    return [TripResult(**row._mapping) for row in session.execute(stmt)]
+    return [
+        TripResult(
+            trip_id=row.trip_id,
+            departure_at=row.departure_at,
+            arrival_at=row.arrival_at,
+            price_cents=check_fare(
+                row.price_cents, row.priced_legs, row.origin_position, row.destination_position
+            ),
+            capacity=row.capacity,
+        )
+        for row in session.execute(stmt)
+    ]

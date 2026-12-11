@@ -5,23 +5,33 @@ from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.booking.legs import legs_for
+from app.booking.legs import legs_for, resolve_stretch
 from app.booking.models import Reservation, ReservationStatus, SeatLeg
+from app.catalog.fares import stretch_fare
 from app.catalog.models import RouteStop, Trip
 from app.core.clock import Clock
-from app.core.errors import InvalidSeat, SeatUnavailable, TripNotFound
+from app.core.errors import InvalidSeat, SeatUnavailable, TripAlreadyDeparted, TripNotFound
 
 HOLD_DURATION = timedelta(minutes=10)
 
 
 def hold_seat(
-    session: Session, clock: Clock, user_id: int, trip_id: int, seat_number: int
+    session: Session,
+    clock: Clock,
+    user_id: int,
+    trip_id: int,
+    seat_number: int,
+    origin_position: int | None = None,
+    destination_position: int | None = None,
 ) -> Reservation:
-    """Hold one seat for the whole trip for 10 minutes, or raise SeatUnavailable.
+    """Hold one seat on a stretch of the trip for 10 minutes, or raise SeatUnavailable.
 
-    The database decides who wins: every leg is inserted with ON CONFLICT against
-    the UNIQUE (trip_id, seat_number, leg_index), so two buyers can never both
-    get the same leg. If any leg is refused, the whole transaction is rolled back.
+    No stretch means the whole trip. Every check (seat, stretch, departure, fare)
+    runs before the first write. Then the database decides who wins: every leg is
+    inserted with ON CONFLICT against the UNIQUE (trip_id, seat_number, leg_index),
+    so two buyers can never both get the same leg, while stretches that share no
+    leg can both hold the same seat. If any leg is refused, the whole transaction
+    is rolled back.
     """
     trip = session.get(Trip, trip_id)
     if trip is None:
@@ -32,28 +42,32 @@ def hold_seat(
     last_position = session.scalar(
         select(func.max(RouteStop.position)).where(RouteStop.route_id == trip.route_id)
     )
-    legs = legs_for(1, last_position)
-    price_cents = session.scalar(
-        select(func.sum(RouteStop.price_to_next_cents)).where(
-            RouteStop.route_id == trip.route_id, RouteStop.position < last_position
-        )
-    )
+    origin, destination = resolve_stretch(last_position, origin_position, destination_position)
 
     now = clock.now()
+    origin_offset = session.scalar(
+        select(RouteStop.offset_minutes).where(
+            RouteStop.route_id == trip.route_id, RouteStop.position == origin
+        )
+    )
+    if now >= trip.departure_at + timedelta(minutes=origin_offset):
+        raise TripAlreadyDeparted
+
+    price_cents = stretch_fare(session, trip.route_id, origin, destination)
     expires_at = now + HOLD_DURATION
     reservation = Reservation(
         user_id=user_id,
         trip_id=trip_id,
         seat_number=seat_number,
-        origin_position=1,
-        destination_position=last_position,
+        origin_position=origin,
+        destination_position=destination,
         price_cents=price_cents,
         expires_at=expires_at,
     )
     session.add(reservation)
     session.flush()
 
-    for leg_index in legs:  # ascending order, so concurrent holds never deadlock
+    for leg_index in legs_for(origin, destination):  # ascending, so holds never deadlock
         statement = (
             insert(SeatLeg)
             .values(

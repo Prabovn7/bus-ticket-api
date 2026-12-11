@@ -45,6 +45,12 @@ class InvalidSeat(DomainError):
     message = "Este assento não existe nesta viagem."
 
 
+class InvalidStretch(DomainError):
+    status_code = 422
+    code = "invalid_stretch"
+    message = "Escolha uma origem anterior ao destino nesta viagem."
+
+
 class SeatUnavailable(DomainError):
     status_code = 409
     code = "seat_unavailable"
@@ -109,6 +115,13 @@ class SeatLost(DomainError):
     status_code = 409
     code = "seat_lost"
     message = "O assento deixou de ser seu antes da confirmação. O valor será estornado."
+
+
+class RouteFareUnavailable(DomainError):
+    # Bad catalog data, not the passenger's fault: a server error, never a cheaper ticket.
+    status_code = 500
+    code = "route_fare_unavailable"
+    message = "Não foi possível calcular o preço deste trecho."
 
 
 class Unauthorized(DomainError):
