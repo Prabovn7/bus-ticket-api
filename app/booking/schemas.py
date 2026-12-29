@@ -28,7 +28,7 @@ class ReservationOut(BaseModel):
 
 class SeatOut(BaseModel):
     seat_number: int
-    status: Literal["free", "held", "taken"]
+    status: Literal["free", "held", "taken", "partial"]
 
 
 class SeatMapOut(BaseModel):

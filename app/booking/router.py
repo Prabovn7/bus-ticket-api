@@ -62,8 +62,21 @@ def trips_availability(
 
 
 @router.get("/trips/{trip_id}/seats", response_model=SeatMapOut)
-def list_seats(trip_id: int, session: SessionDep, clock: ClockDep):
-    seats = service.seat_statuses(session, clock, trip_id)
+def list_seats(
+    trip_id: int,
+    session: SessionDep,
+    clock: ClockDep,
+    origin_position: int | None = None,
+    destination_position: int | None = None,
+):
+    # Both or neither, like the hold: the service checks the pair (InvalidStretch, 422).
+    seats = service.seat_statuses(
+        session,
+        clock,
+        trip_id,
+        origin_position=origin_position,
+        destination_position=destination_position,
+    )
     return SeatMapOut(
         trip_id=trip_id,
         capacity=len(seats),

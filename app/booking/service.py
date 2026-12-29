@@ -15,6 +15,13 @@ from app.core.errors import InvalidSeat, SeatUnavailable, TripAlreadyDeparted, T
 HOLD_DURATION = timedelta(minutes=10)
 
 
+def _last_position(session: Session, route_id: int) -> int:
+    """Position of the route's last stop: the end of the whole trip."""
+    return session.scalar(
+        select(func.max(RouteStop.position)).where(RouteStop.route_id == route_id)
+    )
+
+
 def hold_seat(
     session: Session,
     clock: Clock,
@@ -39,10 +46,9 @@ def hold_seat(
     if not 1 <= seat_number <= trip.capacity:
         raise InvalidSeat
 
-    last_position = session.scalar(
-        select(func.max(RouteStop.position)).where(RouteStop.route_id == trip.route_id)
+    origin, destination = resolve_stretch(
+        _last_position(session, trip.route_id), origin_position, destination_position
     )
-    origin, destination = resolve_stretch(last_position, origin_position, destination_position)
 
     now = clock.now()
     origin_offset = session.scalar(
@@ -126,30 +132,45 @@ def expire_holds(session: Session, clock: Clock, batch_size: int = 100) -> int:
 
 class SeatStatus(NamedTuple):
     seat_number: int
-    status: str  # "free" | "held" | "taken"
+    status: str  # "free" | "held" | "taken" | "partial"
 
 
-def seat_statuses(session: Session, clock: Clock, trip_id: int) -> list[SeatStatus]:
-    """Status of every seat of a trip, computed from the legs and the clock.
+def seat_statuses(
+    session: Session,
+    clock: Clock,
+    trip_id: int,
+    origin_position: int | None = None,
+    destination_position: int | None = None,
+) -> list[SeatStatus]:
+    """Status of every seat for a stretch of the trip, from the legs and the clock.
 
-    An overdue hold counts as free right away: availability never waits for the
-    expirer, which is only housekeeping (ADR 0005). The boundary matches
-    hold_seat: a hold is over only when expires_at < now, so at the exact
-    instant it still belongs to the first buyer.
+    No stretch means the whole trip; the pair is checked like in hold_seat
+    (InvalidStretch, 422). Inside the stretch, a paid leg makes the seat
+    "taken" and an active hold makes it "held". With nothing inside, an active
+    leg outside the stretch makes it "partial": still for sale, but someone
+    else rides that seat on another part of the trip.
 
-    Today a hold covers the whole trip, so any occupied leg makes the seat busy.
-    Phase 4 will need a per-stretch answer.
+    An overdue hold counts as free right away, inside or outside the stretch:
+    availability never waits for the expirer, which is only housekeeping
+    (ADR 0005). The boundary matches hold_seat: a hold is over only when
+    expires_at < now, so at the exact instant it still belongs to the first buyer.
     """
     trip = session.get(Trip, trip_id)
     if trip is None:
         raise TripNotFound
+    origin, destination = resolve_stretch(
+        _last_position(session, trip.route_id), origin_position, destination_position
+    )
 
     now = clock.now()
+    inside = and_(SeatLeg.leg_index >= origin, SeatLeg.leg_index < destination)
+    active = or_(SeatLeg.expires_at.is_(None), SeatLeg.expires_at >= now)
     rows = session.execute(
         select(
             SeatLeg.seat_number,
-            func.bool_or(SeatLeg.expires_at.is_(None)).label("taken"),
-            func.bool_or(SeatLeg.expires_at >= now).label("held"),
+            func.bool_or(SeatLeg.expires_at.is_(None)).filter(inside).label("taken"),
+            func.bool_or(SeatLeg.expires_at >= now).filter(inside).label("held"),
+            func.bool_or(active).filter(~inside).label("elsewhere"),
         )
         .where(SeatLeg.trip_id == trip_id)
         .group_by(SeatLeg.seat_number)
@@ -159,10 +180,13 @@ def seat_statuses(session: Session, clock: Clock, trip_id: int) -> list[SeatStat
     result = []
     for seat_number in range(1, trip.capacity + 1):
         row = by_seat.get(seat_number)
+        # bool_or with FILTER is NULL when no leg passes the filter: falsy, as wanted.
         if row is not None and row.taken:
             status = "taken"
         elif row is not None and row.held:
             status = "held"
+        elif row is not None and row.elsewhere:
+            status = "partial"
         else:
             status = "free"
         result.append(SeatStatus(seat_number, status))

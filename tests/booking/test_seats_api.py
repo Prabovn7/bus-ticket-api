@@ -65,3 +65,26 @@ def test_unknown_trip_returns_404(client):
 
     assert response.status_code == 404
     assert response.json()["code"] == "trip_not_found"
+
+
+def test_a_hold_on_another_part_of_the_trip_shows_as_partial(client, trip, headers):
+    client.post(
+        f"/api/trips/{trip.id}/holds",
+        json={"seat_number": 7, "origin_position": 1, "destination_position": 2},
+        headers=headers,
+    )
+
+    response = client.get(
+        f"/api/trips/{trip.id}/seats", params={"origin_position": 3, "destination_position": 4}
+    )
+
+    assert response.status_code == 200
+    assert status_of(response, 7) == "partial"
+    assert status_of(response, 8) == "free"
+
+
+def test_only_one_position_returns_422_invalid_stretch(client, trip):
+    response = client.get(f"/api/trips/{trip.id}/seats", params={"origin_position": 2})
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "invalid_stretch"
