@@ -1,8 +1,11 @@
 from datetime import timedelta
 
+import pytest
+
 from app.booking.models import Reservation, ReservationStatus, SeatLeg
-from app.booking.service import free_seat_counts, hold_seat
+from app.booking.service import free_seat_counts, free_seat_counts_by_stretch, hold_seat
 from app.catalog.models import Trip
+from app.core.errors import InvalidStretch
 
 HOLD = timedelta(minutes=10)
 
@@ -106,3 +109,40 @@ def test_trips_that_were_not_asked_for_are_left_out(session, clock, trip):
     other = other_trip(session, trip)
 
     assert free_by_trip(session, clock, [other.id]) == {other.id: 40}
+
+
+def free_on(session, clock, *stretches) -> dict[int, int]:
+    result = free_seat_counts_by_stretch(session, clock, list(stretches))
+    return {a.trip_id: a.free for a in result}
+
+
+def test_only_legs_inside_the_stretch_make_a_seat_busy(session, clock, user, trip):
+    hold_seat(session, clock, user.id, trip.id, 7, 1, 2)
+
+    assert free_on(session, clock, (trip.id, 1, 2)) == {trip.id: 39}
+    assert free_on(session, clock, (trip.id, 1, 3)) == {trip.id: 39}
+    assert free_on(session, clock, (trip.id, 2, 4)) == {trip.id: 40}
+
+
+def test_each_trip_is_counted_on_its_own_stretch(session, clock, user, trip):
+    other = other_trip(session, trip)
+    hold_seat(session, clock, user.id, trip.id, 7, 1, 2)
+    hold_seat(session, clock, user.id, other.id, 7, 1, 2)
+
+    result = free_on(session, clock, (trip.id, 1, 2), (other.id, 2, 4))
+
+    assert result == {trip.id: 39, other.id: 40}
+
+
+def test_an_invalid_stretch_is_rejected(session, clock, trip):
+    with pytest.raises(InvalidStretch):
+        free_on(session, clock, (trip.id, 3, 3))
+
+
+def test_an_unknown_trip_is_left_out_of_the_stretch_count(session, clock, trip):
+    assert free_on(session, clock, (trip.id, 1, 2), (999, 1, 2)) == {trip.id: 40}
+
+
+def test_two_different_stretches_of_one_trip_are_rejected(session, clock, trip):
+    with pytest.raises(InvalidStretch):
+        free_on(session, clock, (trip.id, 1, 2), (trip.id, 2, 4))

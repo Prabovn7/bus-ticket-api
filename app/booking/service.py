@@ -10,7 +10,13 @@ from app.booking.models import Reservation, ReservationStatus, SeatLeg
 from app.catalog.fares import stretch_fare
 from app.catalog.models import RouteStop, Trip
 from app.core.clock import Clock
-from app.core.errors import InvalidSeat, SeatUnavailable, TripAlreadyDeparted, TripNotFound
+from app.core.errors import (
+    InvalidSeat,
+    InvalidStretch,
+    SeatUnavailable,
+    TripAlreadyDeparted,
+    TripNotFound,
+)
 
 HOLD_DURATION = timedelta(minutes=10)
 
@@ -200,36 +206,70 @@ class TripAvailability(NamedTuple):
 
 
 def free_seat_counts(session: Session, clock: Clock, trip_ids: list[int]) -> list[TripAvailability]:
-    """How many seats are free on each of the given trips, in one query.
+    """How many seats are free on each of the given trips, over the whole route."""
+    return free_seat_counts_by_stretch(
+        session, clock, [(trip_id, None, None) for trip_id in trip_ids]
+    )
 
-    A seat is busy when it has a paid leg or a hold that is not over yet (the same
-    rule as seat_statuses), and it counts once however many legs it occupies.
-    Unknown trips are left out, so one stale id never breaks the others.
+
+def free_seat_counts_by_stretch(
+    session: Session, clock: Clock, stretches: list[tuple[int, int | None, int | None]]
+) -> list[TripAvailability]:
+    """How many seats can be bought on each (trip_id, origin, destination).
+
+    A seat is busy when a leg inside the stretch is paid or held (the same rule as
+    seat_statuses, so "partial" counts as free), and it counts once however many
+    legs it occupies. No positions means the whole trip. Unknown trips are left
+    out, so one stale id never breaks the others. One trip with two different
+    stretches is rejected: the answer has one entry per trip.
     """
-    ids = sorted(set(trip_ids))
-    if not ids:
+    if not stretches:
+        return []
+
+    trip_ids = {trip_id for trip_id, _, _ in stretches}
+    trips = {t.id: t for t in session.scalars(select(Trip).where(Trip.id.in_(trip_ids)))}
+    last_positions = dict(
+        session.execute(
+            select(RouteStop.route_id, func.max(RouteStop.position))
+            .where(RouteStop.route_id.in_({t.route_id for t in trips.values()}))
+            .group_by(RouteStop.route_id)
+        ).all()
+    )
+
+    ranges: dict[int, tuple[int, int]] = {}
+    for trip_id, origin_position, destination_position in stretches:
+        trip = trips.get(trip_id)
+        if trip is None:
+            continue
+        resolved = resolve_stretch(
+            last_positions[trip.route_id], origin_position, destination_position
+        )
+        if ranges.setdefault(trip_id, resolved) != resolved:
+            raise InvalidStretch
+    if not ranges:
         return []
 
     now = clock.now()
-    busy = (
-        select(
-            SeatLeg.trip_id,
-            func.count(SeatLeg.seat_number.distinct()).label("busy_seats"),
+    inside = or_(
+        *(
+            and_(
+                SeatLeg.trip_id == trip_id,
+                SeatLeg.leg_index >= origin,
+                SeatLeg.leg_index < destination,
+            )
+            for trip_id, (origin, destination) in ranges.items()
         )
-        .where(
-            SeatLeg.trip_id.in_(ids),
-            or_(SeatLeg.expires_at.is_(None), SeatLeg.expires_at >= now),
-        )
-        .group_by(SeatLeg.trip_id)
-        .subquery()
     )
-    rows = session.execute(
-        select(Trip.id, Trip.capacity, func.coalesce(busy.c.busy_seats, 0))
-        .outerjoin(busy, busy.c.trip_id == Trip.id)
-        .where(Trip.id.in_(ids))
-        .order_by(Trip.id)
+    busy = dict(
+        session.execute(
+            select(SeatLeg.trip_id, func.count(SeatLeg.seat_number.distinct()))
+            .where(inside, or_(SeatLeg.expires_at.is_(None), SeatLeg.expires_at >= now))
+            .group_by(SeatLeg.trip_id)
+        ).all()
     )
     return [
-        TripAvailability(trip_id, capacity, capacity - busy_seats)
-        for trip_id, capacity, busy_seats in rows
+        TripAvailability(
+            trip_id, trips[trip_id].capacity, trips[trip_id].capacity - busy.get(trip_id, 0)
+        )
+        for trip_id in sorted(ranges)
     ]

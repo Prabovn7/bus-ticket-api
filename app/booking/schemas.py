@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict
 
 
 class HoldIn(BaseModel):
-    # A misspeled field must fail: ignoring it would hold (and charge) the whole trip.
+    # A misspelled field must fail: ignoring it would hold (and charge) the whole trip.
     model_config = ConfigDict(extra="forbid")
 
     seat_number: int
