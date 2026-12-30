@@ -95,12 +95,11 @@ WHERE route_id = :route AND position >= :origin AND position < :destination;
 - **O banco ainda aceita o dado ruim.** Um `NULL` no meio da rota entra no
   `route_stops`; só ninguém consegue vendê-lo. A descoberta acontece na primeira busca,
   como 500, e não no cadastro do catálogo.
-- **Campos desconhecidos no corpo são ignorados.** O Pydantic descarta, por padrão, um
-  campo com nome errado (`origin_postion`, por exemplo). Com só um dos dois errado,
-  `resolve_stretch` recebe um campo só e responde 422 `invalid_stretch`, o que ainda
-  avisa o front. Com os dois errados, nenhum chega, e o hold vira trecho completo sem
-  aviso, com cobrança maior. A decisão entre tolerante e estrito (`extra="forbid"`) fica
-  para a Branch 2 da Fase 4.
+- **O corpo do hold é estrito.** `HoldIn` usa `extra="forbid"`: um campo desconhecido
+  responde 422 antes de chegar ao serviço. Sem isso, com os dois nomes errados
+  (`origin_postion` e `destination_postion`), o hold virava trecho completo sem aviso,
+  com cobrança maior. O custo é que um cliente não pode enviar campos a mais. Os demais
+  schemas e os parâmetros de URL continuam tolerantes.
 - **Nenhuma tabela mudou.** A Fase 4 não tem migração.
 
 ## Próximo passo

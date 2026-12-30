@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import Field
 
 from app.booking import service
 from app.booking.models import Reservation
@@ -13,11 +14,15 @@ from app.booking.schemas import (
     TripAvailabilityOut,
 )
 from app.core.clock import Clock, get_clock
+from app.core.errors import InvalidSearch
 from app.users.dependencies import CurrentUser, SessionDep
 
 router = APIRouter(prefix="/api", tags=["booking"])
 
 ClockDep = Annotated[Clock, Depends(get_clock)]
+
+# "trip:origin:destination". At most 9 digits, so a huge id never reaches the database.
+StretchParam = Annotated[str, Field(pattern=r"^\d{1,9}:\d{1,9}:\d{1,9}$")]
 
 
 def _hold_out(reservation: Reservation, now: datetime) -> ReservationOut:
@@ -56,14 +61,35 @@ def create_hold(
 def trips_availability(
     session: SessionDep,
     clock: ClockDep,
-    trip_ids: Annotated[list[int], Query(min_length=1, max_length=50)],
+    trip_ids: Annotated[list[int] | None, Query(max_length=50)] = None,
+    stretch: Annotated[list[StretchParam] | None, Query(max_length=50)] = None,
 ):
-    return service.free_seat_counts(session, clock, trip_ids)
+    # trip_ids asks for the whole trip; each stretch carries its own positions.
+    stretches = [(trip_id, None, None) for trip_id in trip_ids or []]
+    for item in stretch or []:
+        trip_id, origin, destination = (int(part) for part in item.split(":"))
+        stretches.append((trip_id, origin, destination))
+    if not stretches:
+        raise InvalidSearch("Informe ao menos uma viagem.")
+    return service.free_seat_counts_by_stretch(session, clock, stretches)
 
 
 @router.get("/trips/{trip_id}/seats", response_model=SeatMapOut)
-def list_seats(trip_id: int, session: SessionDep, clock: ClockDep):
-    seats = service.seat_statuses(session, clock, trip_id)
+def list_seats(
+    trip_id: int,
+    session: SessionDep,
+    clock: ClockDep,
+    origin_position: int | None = None,
+    destination_position: int | None = None,
+):
+    # Both or neither, like the hold: the service checks the pair (InvalidStretch, 422).
+    seats = service.seat_statuses(
+        session,
+        clock,
+        trip_id,
+        origin_position=origin_position,
+        destination_position=destination_position,
+    )
     return SeatMapOut(
         trip_id=trip_id,
         capacity=len(seats),
