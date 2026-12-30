@@ -93,11 +93,27 @@ def test_missing_seat_number_returns_422(client, trip, headers):
 
 
 def test_reservation_always_belongs_to_the_logged_in_user(client, session, user, trip, headers):
-    response = hold(client, trip, headers, user_id=999)
+    response = hold(client, trip, headers)
 
     assert response.status_code == 201
     reservation = session.get(Reservation, response.json()["id"])
     assert reservation.user_id == user.id
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"user_id": 999},
+        # "postion" is a deliberate typo: do not fix it
+        {"origin_postion": 2, "destination_postion": 3},
+    ],
+)
+def test_unknown_fields_are_rejected_and_nothing_is_held(client, session, trip, headers, body):
+    response = hold(client, trip, headers, **body)
+
+    assert response.status_code == 422
+    assert {error["loc"][-1] for error in response.json()["detail"]} == set(body)
+    assert count(session, Reservation) == 0
 
 
 # Stretches over HTTP. Campinas (stop 2) is left at 09:00 UTC on 2026-11-21.
