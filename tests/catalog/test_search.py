@@ -70,8 +70,19 @@ def test_result_fields_and_capacity(client, session):
         "arrival_at",
         "price_cents",
         "capacity",
+        "origin_position",
+        "destination_position",
     }
     assert [item["capacity"] for item in response.json()] == [40, 40]
+
+
+def test_result_tells_the_stop_positions_of_the_stretch(client, session):
+    # Campinas is the second stop of the route and Uberaba the fourth
+    response = search(client, session, "Campinas", "Uberaba", "2026-10-21")
+
+    assert response.status_code == 200
+    positions = {(i["origin_position"], i["destination_position"]) for i in response.json()}
+    assert positions == {(2, 4)}
 
 
 def test_night_trip_belongs_to_the_local_day(client, session):

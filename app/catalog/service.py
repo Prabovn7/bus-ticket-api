@@ -100,6 +100,8 @@ def search_trips(
                 row.price_cents, row.priced_legs, row.origin_position, row.destination_position
             ),
             capacity=row.capacity,
+            origin_position=row.origin_position,
+            destination_position=row.destination_position,
         )
         for row in session.execute(stmt)
     ]

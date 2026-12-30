@@ -17,3 +17,5 @@ class TripResult(BaseModel):
     arrival_at: datetime
     price_cents: int
     capacity: int
+    origin_position: int
+    destination_position: int
