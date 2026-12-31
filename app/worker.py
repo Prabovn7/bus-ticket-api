@@ -13,6 +13,7 @@ from collections.abc import Callable
 
 from sqlalchemy.orm import Session
 
+import app.users.models  # noqa: F401  (registers "users", target of reservations.user_id)
 from app.booking.expirer import Task, run_expirer
 from app.core.clock import Clock, SystemClock
 from app.core.db import SessionLocal
