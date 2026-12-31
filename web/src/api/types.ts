@@ -11,6 +11,23 @@ export interface TripResult {
   price_cents: number
   capacity: number
 }
+/** Uma parada de GET /api/trips/{id}. O preço é até a próxima parada: null na última. */
+export interface Stop {
+  position: number
+  city_id: number
+  city_name: string
+  uf: string
+  departure_at: string // ISO 8601, em UTC
+  price_to_next_cents: number | null
+}
+
+/** Resposta de GET /api/trips/{id}: a viagem com as paradas em ordem. */
+export interface TripDetail {
+  trip_id: number
+  departure_at: string // ISO 8601, em UTC
+  capacity: number
+  stops: Stop[]
+}
 
 /** Formato dos erros de domínio da API. */
 export interface ApiError {
