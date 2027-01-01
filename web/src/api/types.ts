@@ -47,6 +47,11 @@ export interface TokenResponse {
   token_type: string
   expires_in: number
 }
+/** Trecho de uma viagem, pelas posições das paradas (origem antes do destino). */
+export interface Stretch {
+  origin: number
+  destination: number
+}
 
 export type SeatState = 'free' | 'held' | 'taken'
 

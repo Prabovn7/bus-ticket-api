@@ -98,3 +98,29 @@ describe('createHold', () => {
     expect(seen.map((call) => call.url)).toEqual(['/api/trips/7/holds'])
   })
 })
+
+describe('trecho', () => {
+  const stretch = { origin: 2, destination: 3 }
+
+  it('getSeatMap manda as duas posições na URL', async () => {
+    const url = '/api/trips/7/seats?origin_position=2&destination_position=3'
+    const { seen } = stubRoutes({ [url]: [jsonResponse(seatMap)] })
+
+    await expect(getSeatMap(7, undefined, stretch)).resolves.toEqual(seatMap)
+
+    expect(seen.map((call) => call.url)).toEqual([url])
+  })
+
+  it('createHold manda as duas posições no corpo', async () => {
+    const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(jsonResponse(hold, 201)))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await createHold(7, 12, undefined, stretch)
+
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+      seat_number: 12,
+      origin_position: 2,
+      destination_position: 3,
+    })
+  })
+})

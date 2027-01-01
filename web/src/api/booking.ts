@@ -1,10 +1,26 @@
 import { authedFetch } from '../auth/authedFetch'
 import { apiFetch } from './client'
-import type { Hold, SeatMap, TripAvailability } from './types'
+import type { Hold, SeatMap, Stretch, TripAvailability } from './types'
 
-/** Estado dos assentos de uma viagem. Público: não precisa de login. */
-export function getSeatMap(tripId: number, signal?: AbortSignal): Promise<SeatMap> {
-  return apiFetch<SeatMap>(`/api/trips/${tripId}/seats`, signal ? { signal } : undefined)
+/** Os dois campos que a API espera, ou nada: sem trecho, vale a viagem inteira. */
+function stretchFields(stretch?: Stretch) {
+  return stretch
+    ? { origin_position: stretch.origin, destination_position: stretch.destination }
+    : {}
+}
+
+/** Estado dos assentos de uma viagem, ou de um trecho dela. Público: não precisa de login. */
+export function getSeatMap(
+  tripId: number,
+  signal?: AbortSignal,
+  stretch?: Stretch,
+): Promise<SeatMap> {
+  const params = new URLSearchParams()
+  for (const [name, position] of Object.entries(stretchFields(stretch))) {
+    params.set(name, String(position))
+  }
+  const query = stretch ? `?${params.toString()}` : ''
+  return apiFetch<SeatMap>(`/api/trips/${tripId}/seats${query}`, signal ? { signal } : undefined)
 }
 
 /** Assentos livres de várias viagens numa chamada só (a API aceita até 50). Público. */
@@ -27,11 +43,12 @@ export function createHold(
   tripId: number,
   seatNumber: number,
   signal?: AbortSignal,
+  stretch?: Stretch,
 ): Promise<Hold> {
   return authedFetch<Hold>(`/api/trips/${tripId}/holds`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ seat_number: seatNumber }),
+    body: JSON.stringify({ seat_number: seatNumber, ...stretchFields(stretch) }),
     ...(signal ? { signal } : {}),
   })
 }
