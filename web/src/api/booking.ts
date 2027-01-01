@@ -1,6 +1,6 @@
 import { authedFetch } from '../auth/authedFetch'
 import { apiFetch } from './client'
-import type { Hold, SeatMap, Stretch, TripAvailability } from './types'
+import type { Hold, SeatMap, Stretch, TripAvailability, TripStretch } from './types'
 
 /** Os dois campos que a API espera, ou nada: sem trecho, vale a viagem inteira. */
 function stretchFields(stretch?: Stretch) {
@@ -23,6 +23,16 @@ export function getSeatMap(
   return apiFetch<SeatMap>(`/api/trips/${tripId}/seats${query}`, signal ? { signal } : undefined)
 }
 
+function fetchAvailability(
+  params: URLSearchParams,
+  signal?: AbortSignal,
+): Promise<TripAvailability[]> {
+  return apiFetch<TripAvailability[]>(
+    `/api/trips/availability?${params.toString()}`,
+    signal ? { signal } : undefined,
+  )
+}
+
 /** Assentos livres de várias viagens numa chamada só (a API aceita até 50). Público. */
 export function getAvailability(
   tripIds: number[],
@@ -32,10 +42,19 @@ export function getAvailability(
   for (const id of tripIds) {
     params.append('trip_ids', String(id))
   }
-  return apiFetch<TripAvailability[]>(
-    `/api/trips/availability?${params.toString()}`,
-    signal ? { signal } : undefined,
-  )
+  return fetchAvailability(params, signal)
+}
+
+/** O mesmo, contando só o trecho de cada viagem (também até 50). Público. */
+export function getStretchAvailability(
+  stretches: TripStretch[],
+  signal?: AbortSignal,
+): Promise<TripAvailability[]> {
+  const params = new URLSearchParams()
+  for (const { tripId, origin, destination } of stretches) {
+    params.append('stretch', `${tripId}:${origin}:${destination}`)
+  }
+  return fetchAvailability(params, signal)
 }
 
 /** Segura um assento por alguns minutos. Exige login; 409 se alguém já o segurou. */

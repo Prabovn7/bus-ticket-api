@@ -52,7 +52,10 @@ export interface Stretch {
   origin: number
   destination: number
 }
-
+/** O trecho de uma viagem específica, para contar os livres de várias de uma vez. */
+export interface TripStretch extends Stretch {
+  tripId: number
+}
 export type SeatState = 'free' | 'held' | 'taken'
 
 export interface Seat {
