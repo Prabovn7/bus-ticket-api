@@ -20,6 +20,8 @@ const morningTrip: TripResult = {
   trip_id: 1,
   departure_at: '2026-10-20T11:00:00Z',
   arrival_at: '2026-10-20T17:30:00Z',
+  origin_position: 1,
+  destination_position: 4,
   price_cents: 14500,
   capacity: 40,
 }
@@ -29,6 +31,8 @@ const nightTrip: TripResult = {
   trip_id: 2,
   departure_at: '2026-10-21T02:00:00Z',
   arrival_at: '2026-10-21T08:30:00Z',
+  origin_position: 1,
+  destination_position: 4,
   price_cents: 14500,
   capacity: 40,
 }
@@ -46,7 +50,9 @@ function stubApi(
     const url = String(input)
     if (url === '/api/cities') return Promise.resolve(jsonResponse(cities))
     if (url.startsWith('/api/trips/availability')) {
-      const ids = new URL(url, 'http://localhost').searchParams.getAll('trip_ids').map(Number)
+      const ids = new URL(url, 'http://localhost').searchParams
+        .getAll('stretch')
+        .map((value) => Number(value.split(':')[0]))
       return availabilityResponse(ids)
     }
     if (url.startsWith('/api/trips')) return tripsResponse()
@@ -320,7 +326,9 @@ describe('SearchPage: assentos livres', () => {
 
     expect(await board.findByText('37 livres')).toBeInTheDocument()
     expect(board.getByText('1 livre')).toBeInTheDocument()
-    expect(availabilityCalls(fetchMock)).toEqual(['/api/trips/availability?trip_ids=1&trip_ids=2'])
+    expect(availabilityCalls(fetchMock)).toEqual([
+      '/api/trips/availability?stretch=1%3A1%3A4&stretch=2%3A1%3A4',
+    ])
   })
 
   it('enquanto os livres não chegam, mostra os lugares totais sem dizer "livres"', async () => {

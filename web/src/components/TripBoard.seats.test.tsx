@@ -9,6 +9,8 @@ function tripOf(trip_id: number, capacity = 40): TripResult {
     trip_id,
     departure_at: '2026-10-20T11:00:00Z',
     arrival_at: '2026-10-20T17:30:00Z',
+    origin_position: 1,
+    destination_position: 4,
     price_cents: 14500,
     capacity,
   }

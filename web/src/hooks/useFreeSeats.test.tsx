@@ -10,6 +10,8 @@ function tripsOf(...ids: number[]): TripResult[] {
     trip_id,
     departure_at: '2026-10-20T11:00:00Z',
     arrival_at: '2026-10-20T17:30:00Z',
+    origin_position: 1,
+    destination_position: 4,
     price_cents: 14500,
     capacity: 40,
   }))
@@ -17,7 +19,7 @@ function tripsOf(...ids: number[]): TripResult[] {
 
 const row = (trip_id: number, free: number) => ({ trip_id, capacity: 40, free })
 
-const URL_1_2 = '/api/trips/availability?trip_ids=1&trip_ids=2'
+const URL_1_2 = '/api/trips/availability?stretch=1%3A1%3A4&stretch=2%3A1%3A4'
 
 describe('useFreeSeats', () => {
   it.each([
@@ -41,6 +43,18 @@ describe('useFreeSeats', () => {
     expect(result.current?.get(1)).toBe(37)
     expect(result.current?.get(2)).toBe(1)
     expect(seen.map((call) => call.url)).toEqual([URL_1_2])
+  })
+
+  it('conta o trecho de cada viagem, e não a viagem inteira', () => {
+    const { fetchMock } = controllableFetch()
+    const trips = tripsOf(7).map((trip) => ({
+      ...trip,
+      origin_position: 2,
+      destination_position: 3,
+    }))
+    renderHook(() => useFreeSeats(trips))
+
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/trips/availability?stretch=7%3A2%3A3')
   })
 
   it('é null enquanto espera a resposta', () => {
@@ -113,9 +127,9 @@ describe('useFreeSeats', () => {
 
     const url = String(fetchMock.mock.calls[0]?.[0])
 
-    expect(url.match(/trip_ids=/g)).toHaveLength(50)
-    expect(url).toContain('trip_ids=50')
-    expect(url).not.toContain('trip_ids=51')
+    expect(url.match(/stretch=/g)).toHaveLength(50)
+    expect(url).toContain('stretch=50%3A')
+    expect(url).not.toContain('stretch=51%3A')
   })
 
   it('no StrictMode termina com os livres da viagem', async () => {

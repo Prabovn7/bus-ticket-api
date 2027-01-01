@@ -8,6 +8,8 @@ const oldTrip: TripResult = {
   trip_id: 1,
   departure_at: '2026-10-19T11:00:00Z',
   arrival_at: '2026-10-19T17:30:00Z',
+  origin_position: 1,
+  destination_position: 4,
   price_cents: 14500,
   capacity: 40,
 }

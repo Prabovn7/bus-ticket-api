@@ -10,6 +10,8 @@ export interface TripResult {
   arrival_at: string
   price_cents: number
   capacity: number
+  origin_position: number // posições das paradas buscadas na rota
+  destination_position: number
 }
 /** Uma parada de GET /api/trips/{id}. O preço é até a próxima parada: null na última. */
 export interface Stop {

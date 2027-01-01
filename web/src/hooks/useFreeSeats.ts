@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getAvailability } from '../api/booking'
+import { getStretchAvailability } from '../api/booking'
 import { ApiRequestError } from '../api/client'
 import type { TripResult } from '../api/types'
 
@@ -25,8 +25,12 @@ export function useFreeSeats(trips: TripResult[] | null): ReadonlyMap<number, nu
       return
     }
     const controller = new AbortController()
-    const ids = trips.slice(0, MAX_TRIPS_PER_REQUEST).map((trip) => trip.trip_id)
-    getAvailability(ids, controller.signal)
+    const stretches = trips.slice(0, MAX_TRIPS_PER_REQUEST).map((trip) => ({
+      tripId: trip.trip_id,
+      origin: trip.origin_position,
+      destination: trip.destination_position,
+    }))
+    getStretchAvailability(stretches, controller.signal)
       .then((rows) => {
         if (controller.signal.aborted) return
         setSettled({ trips, free: new Map(rows.map((row) => [row.trip_id, row.free])) })
