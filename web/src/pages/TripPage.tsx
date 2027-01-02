@@ -194,7 +194,7 @@ function TripPage() {
   return (
     <section>
       <HeroScene title="Escolher assento" />
-      <p>
+      <p className="voltar">
         <Link to="/">Voltar à busca</Link>
       </p>
       {id === null ? (

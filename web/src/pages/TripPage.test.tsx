@@ -144,7 +144,9 @@ describe('TripPage', () => {
     stubRoutes({ '/api/trips/7/seats': [jsonResponse(mapOf(7))] })
     renderAt('/viagens/7')
 
-    expect(screen.getByRole('link', { name: 'Voltar à busca' })).toHaveAttribute('href', '/')
+    const back = screen.getByRole('link', { name: 'Voltar à busca' })
+    expect(back).toHaveAttribute('href', '/')
+    expect(back.closest('.voltar')).not.toBeNull()
     await screen.findByRole('group', { name: 'Escolha seu assento' })
   })
 })

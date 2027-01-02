@@ -107,3 +107,21 @@ describe('CSS dos assentos: título do mapa', () => {
     expect(ruleBody(assentos, '.assentos-grade')).toMatch(/clear:\s*both/)
   })
 })
+
+describe('link Voltar à busca', () => {
+  const link = () => ruleBody(assentos, '.voltar a')
+
+  it.each([
+    ['claro', claro],
+    ['escuro', escuro],
+  ])('no tema %s, tem cor do tema com 4,5:1 sobre a página', (_theme, tokens) => {
+    // Sem `color` na regra, o link fica com o azul/roxo padrão do navegador.
+    const text = tokens[tokenOf(link(), 'color')]
+
+    expect(contrast(text, tokens['--papel'])).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('tem alvo de toque de 44 px', () => {
+    expect(link()).toContain('min-height: 2.75rem')
+  })
+})

@@ -134,6 +134,13 @@
   color: var(--quadro-mudo);
   font-size: 0.9375rem;
 }
+/* "Voltar à busca": na cor do texto, e não no azul padrão do navegador; alvo de 44 px. */
+.voltar a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--tinta);
+}
 
 /* Seletores do trecho, acima do mapa: empilhados no celular, lado a lado em tela larga. */
 .trecho {
