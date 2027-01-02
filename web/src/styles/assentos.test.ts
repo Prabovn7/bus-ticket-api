@@ -10,7 +10,7 @@ if (assentos.length === 0 || base.length === 0) {
 const claro = tokensOf(ruleBody(base, ':root'))
 const escuro = { ...claro, ...tokensOf(ruleBody(base, ":root[data-tema='escuro']")) }
 
-const STATES = ['livre', 'selecionado', 'reservado', 'ocupado'] as const
+const STATES = ['livre', 'selecionado', 'parcial', 'reservado', 'ocupado'] as const
 const box = (state: string) => ruleBody(assentos, `.assento[data-estado='${state}'] .assento-caixa`)
 
 /** Token de `var(--x)` na propriedade exata (sem confundir `color` com `border-color`). */
@@ -34,7 +34,7 @@ describe.each([
     expect(contrast(text, background)).toBeGreaterThanOrEqual(4.5)
   })
 
-  it.each(['livre', 'selecionado', 'reservado'] as const)(
+  it.each(['livre', 'selecionado', 'parcial', 'reservado'] as const)(
     'a borda do assento %s tem 3:1 sobre o quadro',
     (state) => {
       const border = tokens[tokenOf(box(state), 'border-color')]
@@ -57,6 +57,12 @@ describe('CSS dos assentos: forma e comportamento', () => {
   it('reservado e ocupado se distinguem também pela borda, não só pela cor', () => {
     expect(box('reservado')).toMatch(/border-style:\s*dashed/)
     expect(box('ocupado')).toMatch(/border-style:\s*solid/)
+  })
+
+  it('o parcial é tracejado, na cor de livre e não na cor do reservado', () => {
+    expect(box('parcial')).toMatch(/border-style:\s*dashed/)
+    expect(tokenOf(box('parcial'), 'border-color')).toBe(tokenOf(box('livre'), 'border-color'))
+    expect(tokenOf(box('parcial'), 'color')).toBe(tokenOf(box('livre'), 'color'))
   })
 
   it('o radio fica invisível mas continua focável (sem display:none nem visibility:hidden)', () => {
@@ -89,5 +95,33 @@ describe('CSS dos assentos: forma e comportamento', () => {
       expect(media).toBeGreaterThanOrEqual(0)
       expect(index).toBeGreaterThan(media)
     }
+  })
+})
+
+describe('CSS dos assentos: título do mapa', () => {
+  it('o título fica dentro do quadro, e não em cima da borda', () => {
+    const titulo = ruleBody(assentos, '.assentos legend')
+
+    expect(titulo).toMatch(/float:\s*left/)
+    expect(titulo).toMatch(/width:\s*100%/)
+    expect(ruleBody(assentos, '.assentos-grade')).toMatch(/clear:\s*both/)
+  })
+})
+
+describe('link Voltar à busca', () => {
+  const link = () => ruleBody(assentos, '.voltar a')
+
+  it.each([
+    ['claro', claro],
+    ['escuro', escuro],
+  ])('no tema %s, tem cor do tema com 4,5:1 sobre a página', (_theme, tokens) => {
+    // Sem `color` na regra, o link fica com o azul/roxo padrão do navegador.
+    const text = tokens[tokenOf(link(), 'color')]
+
+    expect(contrast(text, tokens['--papel'])).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('tem alvo de toque de 44 px', () => {
+    expect(link()).toContain('min-height: 2.75rem')
   })
 })

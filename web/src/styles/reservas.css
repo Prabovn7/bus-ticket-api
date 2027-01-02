@@ -36,6 +36,10 @@
   color: var(--tinta-suave);
 }
 
+.reserva-partida {
+  display: block;
+}
+
 .reserva-preco {
   font-variant-numeric: tabular-nums;
   font-weight: 700;

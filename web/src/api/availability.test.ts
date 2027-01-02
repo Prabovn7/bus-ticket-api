@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { controllableFetch, jsonResponse, stubRoutes } from '../test/http'
-import { getAvailability } from './booking'
+import { getAvailability, getStretchAvailability } from './booking'
 import type { TripAvailability } from './types'
 
 const rows: TripAvailability[] = [
@@ -50,5 +50,20 @@ describe('getAvailability', () => {
     controller.abort()
 
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+  })
+})
+
+describe('getStretchAvailability', () => {
+  it('manda um stretch por viagem, como viagem:origem:destino', async () => {
+    const url = '/api/trips/availability?stretch=3%3A1%3A2&stretch=1%3A2%3A4'
+    const { seen } = stubRoutes({ [url]: [jsonResponse(rows)] })
+    const stretches = [
+      { tripId: 3, origin: 1, destination: 2 },
+      { tripId: 1, origin: 2, destination: 4 },
+    ]
+
+    await expect(getStretchAvailability(stretches)).resolves.toEqual(rows)
+
+    expect(seen.map((call) => call.url)).toEqual([url])
   })
 })

@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { routes } from '../router'
 import { authWrapper, fakeAuth } from '../test/auth'
 import { controllableFetch, jsonResponse, stubRoutes } from '../test/http'
@@ -40,7 +40,9 @@ describe('PaymentPage', () => {
     expect(document.title).toBe('Pagamento | Ônibora')
     expect(await screen.findByText('Assento: 12')).toBeInTheDocument()
     expect(screen.getByText(/^Valor:/)).toHaveTextContent(/^Valor: R\$\s79,90$/)
-    expect(seen.map((call) => call.url)).toEqual(['/api/reservations/31'])
+    await vi.waitFor(() =>
+      expect(seen.map((call) => call.url)).toEqual(['/api/reservations/31', '/api/trips/7']),
+    )
   })
 
   it('enquanto a reserva carrega, mostra "Carregando reserva"', () => {

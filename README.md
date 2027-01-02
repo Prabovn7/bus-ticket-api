@@ -11,31 +11,33 @@ Intercity bus ticket sales, built as a portfolio project with one goal: **two pa
 
 Português: [README.pt-BR.md](README.pt-BR.md)
 
-> **Status:** Phase 3 of 6 (`v0.3.0`). Catalog, trip search, accounts with JWT login, a React front end, 10-minute seat holds, idempotent simulated payments with cancellation and reconciliation, a checkout page and a My reservations page are done. Reservation by leg and real-time seat maps come in the next phases. See the [roadmap](#roadmap).
+> **Status:** Phase 4 of 6 (`v0.4.0`). Catalog, trip search, accounts with JWT login, a React front end, reservation by leg with per-leg pricing, 10-minute seat holds, idempotent simulated payments with cancellation and reconciliation, a checkout page and a My reservations page are done. The real-time seat map and the deploy come in the next phases. See the [roadmap](#roadmap).
 
 ## Screenshots
 
-The front end is called **Ônibora**. It follows the system theme and has a manual toggle. The pages below are rendered against a mocked API with fictional data.
+The front end is called **Ônibora**. It follows the system theme and has a manual toggle. The pages below show fictional data.
 
 | Dark | Light |
 | --- | --- |
 | ![Trip search, dark theme](docs/img/search-dark.png) | ![Trip search, light theme](docs/img/search-light.png) |
 | ![Sign in, dark theme](docs/img/sign-in-dark.png) | ![Sign in, light theme](docs/img/sign-in-light.png) |
 | ![Sign up, dark theme](docs/img/sign-up-dark.png) | ![Sign up, light theme](docs/img/sign-up-light.png) |
+| ![Seat map of a stretch, dark theme](docs/img/seats-dark.png) | ![Seat map of a stretch, light theme](docs/img/seats-light.png) |
 | ![Checkout, dark theme](docs/img/checkout-dark.png) | ![Checkout, light theme](docs/img/checkout-light.png) |
 | ![My reservations, dark theme](docs/img/my-reservations-dark.png) | ![My reservations, light theme](docs/img/my-reservations-light.png) |
 
 ## What works today
 
-- **Trip search** by origin, destination and date. The price of a trip is the sum of the per-leg prices between the two cities.
+- **Trip search** between any two stops of the route, by date. The price is the sum of the per-leg prices of that stretch, and each result shows the seats free on it.
+- **Reservation by leg**: on the route São Paulo → Campinas → Ribeirão Preto → Uberaba, one seat can be sold from São Paulo to Campinas and again from Campinas to Uberaba. Overlapping stretches never share a leg. A missing leg price is an error, never a cheaper ticket ([ADR 0010](docs/adr/0010-reserva-e-preco-por-trecho.md)). The trip page lets the passenger change origin and destination, and the checkout and My reservations pages name the cities.
 - **Accounts**: sign up (automatic sign-in afterwards), sign in, sign out, session restored on reload.
 - **Authentication** with a short-lived access token and a rotating refresh token ([ADR 0003](docs/adr/0003-autenticacao-access-curto-e-refresh.md)).
 - **Seat holds**: a signed-in passenger picks a seat on a seat grid and holds it for 10 minutes, with a countdown. Two people can never hold the same seat: PostgreSQL decides with `UNIQUE(trip_id, seat_number, leg_index)` and `INSERT ... ON CONFLICT` ([ADR 0004](docs/adr/0004-assento-unico-por-perna.md)). An expired hold frees the seat at once (lazy expiry), and a separate process cleans the old rows ([ADR 0005](docs/adr/0005-expirador-de-holds-em-processo-separado.md)).
-- **Seat availability**: the trip page shows the free seats of each trip and a seat grid (free, held, taken).
+- **Seat availability**: the seat grid of a stretch shows four states: free, free on this stretch only (sold elsewhere on the route), held and taken.
 - **Idempotent payment**: a held reservation is paid with `POST /api/reservations/{id}/pay` and an `Idempotency-Key` header. The same key sent twice, even at the same moment, makes **one** charge: the key lives in PostgreSQL (`PRIMARY KEY (user_id, key)`) and the payment gateway is called outside any transaction ([ADR 0007](docs/adr/0007-idempotencia-de-pagamento-no-postgresql.md)). The gateway is simulated and programmable (approve, decline or leave under review). Nothing is ever charged, and the checkout page marks the Pix code as a simulation.
-- **Cancellation**: a held or paid reservation can be cancelled until the trip departs. The seat is freed at once and a paid reservation is fully refunded through the simulated gateway. Two simultaneous cancellations make **one** refund: the guarantee comes from the reservation state under a row lock, not from a key ([ADR 0008](docs/adr/0008-cancelamento-e-estornos.md)).
+- **Cancellation**: a held or paid reservation can be cancelled until the bus leaves the reservation's origin stop. The seat is freed at once and a paid reservation is fully refunded through the simulated gateway. Two simultaneous cancellations make **one** refund: the guarantee comes from the reservation state under a row lock, not from a key ([ADR 0008](docs/adr/0008-cancelamento-e-estornos.md)).
 - **Reconciliation**: the worker asks the gateway about payments left `pending` (for example when the process died between the charge and the confirmation), delivers the seat or refunds the money, and retries refunds that failed during a cancellation ([ADR 0009](docs/adr/0009-reconciliacao-de-pagamentos.md)).
-- **Reservations**: the hold survives a page reload, and the My reservations page lists each reservation with its status (awaiting payment, paid, cancelled, expired), a link to pay and a cancel button with an inline confirmation.
+- **Reservations**: the hold survives a page reload, and the My reservations page lists each reservation with its cities, departure date and time, status (awaiting payment, paid, cancelled, expired), a link to pay and a cancel button with an inline confirmation.
 - **Front end** with a flap-style departure board, a route scene in the page header, a reduced-motion mode and keyboard and screen-reader support.
 - **Seed script** that creates 4 cities, one route (São Paulo to Uberaba, with Campinas and Ribeirão Preto as stops) and 7 days of trips at 08:00 and 23:00, 40 seats each.
 
@@ -47,7 +49,7 @@ flowchart LR
 
     subgraph M["FastAPI monolith, split into modules"]
         A["HTTP layer"] --> U["users<br/>register, login, refresh, me"]
-        A --> C["catalog<br/>cities, trip search"]
+        A --> C["catalog<br/>cities, trip search, stops, fares"]
         A --> BK["booking<br/>seat map, seat hold"]
         A --> PY["payments<br/>pay, cancel, reads, reconciliation"]
         BK --> C
@@ -77,10 +79,11 @@ flowchart LR
 | --- | --- | --- |
 | GET | `/health` | Liveness check |
 | GET | `/api/cities` | List cities |
-| GET | `/api/trips?origin=<id>&destination=<id>&date=YYYY-MM-DD` | Search trips |
-| GET | `/api/trips/availability?trip_ids=1&trip_ids=2` | Free seats per trip (up to 50 trips) |
-| GET | `/api/trips/{id}/seats` | Seat map of a trip: each seat is `free`, `held` or `taken` |
-| POST | `/api/trips/{id}/holds` | Hold a seat for 10 minutes (needs the access token). Body: `{ "seat_number": 7 }`. Returns `201` with `expires_at` and `expires_in_seconds`; `409` with `seat_unavailable` if someone else has the seat |
+| GET | `/api/trips?origin=<id>&destination=<id>&date=YYYY-MM-DD` | Search trips between two cities. Each result has the price of the stretch, `origin_position` and `destination_position` |
+| GET | `/api/trips/{id}` | One trip with its stops: position, city, departure time and price to the next stop |
+| GET | `/api/trips/availability?stretch=12:2:3` | Free seats per stretch, as `trip:origin:destination` (repeat up to 50). `trip_ids=12` asks for the whole trip |
+| GET | `/api/trips/{id}/seats?origin_position=2&destination_position=3` | Seat map of a stretch: each seat is `free`, `partial` (free here, sold elsewhere), `held` or `taken`. Without both positions, the whole trip |
+| POST | `/api/trips/{id}/holds` | Hold a seat for 10 minutes (needs the access token). Body: `{ "seat_number": 7, "origin_position": 2, "destination_position": 3 }`; without both positions it holds the whole trip, and unknown fields are rejected. Returns `201` with `price_cents`, `expires_at` and `expires_in_seconds`. Errors: `409 seat_unavailable`, `409 trip_already_departed` (the bus already left that origin) and `422 invalid_stretch` |
 | GET | `/api/reservations` | Your reservations (up to 50, newest first) with the payment status. Needs the access token |
 | GET | `/api/reservations/{id}` | One reservation, with `expires_in_seconds` while it is held. Someone else's reservation, or one that does not exist, is `404` |
 | POST | `/api/reservations/{id}/pay` | Pays a held reservation (needs the access token and an `Idempotency-Key` header, `422` without it). Body: `{ "scenario": "approve" }` (or `decline`, `delay`). Returns `200` approved, `402` declined (the reservation stays held) or `202` under review. Errors: `409 reservation_not_payable`, `410 hold_expired` (nothing is charged), `422 idempotency_key_reused` (same key, different request), `409 request_in_progress`, `409 payment_already_resolved` (the reconciliation settled it first) and `409 seat_lost` (approved, but the seat had already gone to someone else, so it is refunded) |
@@ -157,7 +160,7 @@ npm ci
 npm run dev
 ```
 
-Open the URL Vite prints (http://localhost:5173 by default), search São Paulo to Uberaba for today, create an account, open a trip, pick a seat, hold it and pay with the simulated Pix. The demo mode on the checkout page lets you approve, decline or leave the payment under review; the Minhas reservas page lists what you booked and cancels it.
+Open the URL Vite prints (http://localhost:5173 by default), search any two cities of the route for tomorrow, create an account, open a trip, pick a seat, hold it and pay with the simulated Pix. The demo mode on the checkout page lets you approve, decline or leave the payment under review; the Minhas reservas page lists what you booked and cancels it.
 
 ### Tests and checks
 
@@ -182,11 +185,11 @@ The same checks run in GitHub Actions on every pull request.
 | 1 | Project structure, Compose, catalog with seed, trip search, accounts with JWT, CI, front end for search, sign up and sign in | Done (`v0.1.0`) |
 | 2 | 10-minute seat hold on the full trip. Started with a naive version, showed the 100-request test failing, then fixed it with `UNIQUE(trip_id, seat_number, leg_index)` and `INSERT ... ON CONFLICT`; lazy and active expiry; seat grid and hold countdown in the front end | Done (`v0.2.0`) |
 | 3 | Idempotent payment (`Idempotency-Key`) in PostgreSQL with a simulated gateway called outside any transaction, cancellation with a refund, reconciliation of payments left pending, checkout and My reservations in the front end | Done (`v0.3.0`) |
-| 4 | Reservation by leg (A to B to C to D), per-leg pricing, overlap tests | Next |
-| 5 | Real-time seat map (SSE + Redis pub/sub) | Planned |
+| 4 | Reservation by leg (A to B to C to D), per-leg pricing, overlap tests, stretch picker and seat map by stretch in the front end | Done (`v0.4.0`) |
+| 5 | Real-time seat map (SSE + Redis pub/sub) | Next |
 | 6 | Deploy with CI/CD, Dockerfile and `api` service in Compose, Locust results | Planned |
 
-The key test of the project: **100 simultaneous requests for the same seat and leg, exactly one succeeds.** Phase 3 adds two more: **the same `Idempotency-Key` sent at the same moment makes one charge**, and **two simultaneous cancellations make one refund**.
+The key test of the project: **100 simultaneous requests for the same seat and leg, exactly one succeeds.** Phase 3 added two more: **the same `Idempotency-Key` sent at the same moment makes one charge**, and **two simultaneous cancellations make one refund**. Phase 4 added one: **A to C against B to D on the same seat has exactly one winner.**
 
 ## Limitations and next steps
 
@@ -206,16 +209,16 @@ Known gaps in this version, kept here on purpose. Each one is either planned or 
 
 **Data**
 
-- The rule that only the last stop of a route may have a null price is enforced by the seed and the service code, not by the schema, and the search `SUM` ignores nulls. To be fixed in Phase 4.
+- The rule that only the last stop of a route may have a null price is not in the schema: there is no `NOT NULL` or trigger. The fare rule in the code refuses a missing price (`500 route_fare_unavailable`), which also makes the whole search fail for that route.
 - The seed creates missing data but does not update existing rows.
 - `trips` has no `UNIQUE(route_id, departure_at)`.
 - The date filter of the search does not use an index.
-- The search does not show intermediate stops or per-leg prices until Phase 4.
+- The search still lists a trip whose bus has already left the origin stop. The hold is refused with `409 trip_already_departed`.
 
 **Seat holds**
 
 - A reservation is one seat. Buying several seats in one purchase is not supported yet.
-- A hold covers the whole trip only. Partial legs (A to B, B to C) come in Phase 4; the schema already has `leg_index` for it.
+- If the request for the stops fails, the stretch selectors on the trip page disappear without a message.
 - The seat map is read on page load and after a conflict. It does not update by itself until the real-time map (Phase 5).
 - The countdown ignores network latency. The server decides: a late request fails even if the screen still shows a second left ([ADR 0006](docs/adr/0006-contador-do-hold-com-relogio-monotonico.md)).
 - The seat chosen before signing in is not remembered across the sign-in page. After signing in the passenger returns to the trip page, but sign-up still goes to the home page.
@@ -242,10 +245,10 @@ Known gaps in this version, kept here on purpose. Each one is either planned or 
 - There is no exit animation between pages.
 - The sign-in and sign-up pages do not redirect people who are already signed in.
 - The API client trusts the response types (`as T`) and does no runtime validation.
-- My reservations shows the trip by its number only: the reservation response has no city names or times yet.
+- The seat states on the map are told apart by border, color and symbol; the legend below it is text only.
 - When a cancellation fails (for example `409` because the trip already left), the row shows the message but the list is not reloaded, so a change made elsewhere shows up only after a reload.
 - After a successful cancellation, keyboard focus is not moved: the button that had it disappears.
-- If one account holds two seats on the same trip, only the most recent hold is resumed after a reload.
+- If one account holds two seats on the same stretch of a trip, only the most recent hold is resumed after a reload.
 
 **Infrastructure**
 
@@ -264,6 +267,7 @@ Known gaps in this version, kept here on purpose. Each one is either planned or 
 - [ADR 0007: payment idempotency in PostgreSQL, with the gateway outside the transaction](docs/adr/0007-idempotencia-de-pagamento-no-postgresql.md)
 - [ADR 0008: idempotent cancellation by reservation state, with the refund outside the transaction](docs/adr/0008-cancelamento-e-estornos.md)
 - [ADR 0009: payment reconciliation in the worker process](docs/adr/0009-reconciliacao-de-pagamentos.md)
+- [ADR 0010: reservation and price by stretch](docs/adr/0010-reserva-e-preco-por-trecho.md)
 
 The ADRs are written in Portuguese.
 

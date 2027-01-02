@@ -42,6 +42,10 @@ function formatSeats(
 function seatLinkLabel(trip: TripResult): string {
   return `Escolher assento na viagem das ${formatClock(trip.departure_at)}`
 }
+/** A página da viagem recebe o trecho pela URL, para mapa e reserva valerem só nele. */
+function seatPath(trip: TripResult): string {
+  return `/viagens/${trip.trip_id}?de=${trip.origin_position}&ate=${trip.destination_position}`
+}
 
 function TripBoard({ trips, origin, destination, date, free }: TripBoardProps) {
   const root = useRef<HTMLDivElement>(null)
@@ -114,7 +118,7 @@ function TripBoard({ trips, origin, destination, date, free }: TripBoardProps) {
               <td>
                 <Link
                   className="botao botao-quadro"
-                  to={`/viagens/${trip.trip_id}`}
+                  to={seatPath(trip)}
                   aria-label={seatLinkLabel(trip)}
                 >
                   Escolher assento
@@ -147,7 +151,7 @@ function TripBoard({ trips, origin, destination, date, free }: TripBoardProps) {
             </div>
             <Link
               className="botao botao-quadro"
-              to={`/viagens/${trip.trip_id}`}
+              to={seatPath(trip)}
               aria-label={seatLinkLabel(trip)}
             >
               Escolher assento

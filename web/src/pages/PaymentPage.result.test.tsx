@@ -90,7 +90,7 @@ describe('PaymentPage: resultado do pagamento', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent(message)
       expect(screen.getByRole('link', { name: 'Escolher outro assento' })).toHaveAttribute(
         'href',
-        '/viagens/7',
+        '/viagens/7?de=1&ate=4',
       )
       expect(screen.queryByRole('button', { name: 'Pagar' })).toBeNull()
     },

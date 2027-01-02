@@ -26,6 +26,13 @@ const dayLabel = new Intl.DateTimeFormat('pt-BR', {
   month: 'long',
 })
 
+const fullDate = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: SAO_PAULO,
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+})
+
 export function formatBRL(cents: number): string {
   return brl.format(cents / 100)
 }
@@ -46,6 +53,11 @@ export function formatCountdown(seconds: number): string {
 
 export function formatClock(iso: string): string {
   return clock.format(new Date(iso))
+}
+
+/** "21/11/2026 às 05:00", no horário de São Paulo. */
+export function formatDeparture(iso: string): string {
+  return `${fullDate.format(new Date(iso))} às ${formatClock(iso)}`
 }
 
 export function isNextDay(departureIso: string, arrivalIso: string): boolean {

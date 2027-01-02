@@ -10,6 +10,8 @@ const trips: TripResult[] = [
     trip_id: 1,
     departure_at: '2026-10-20T11:00:00Z',
     arrival_at: '2026-10-20T17:30:00Z',
+    origin_position: 1,
+    destination_position: 4,
     price_cents: 14500,
     capacity: 40,
   },
@@ -17,6 +19,8 @@ const trips: TripResult[] = [
     trip_id: 2,
     departure_at: '2026-10-21T02:00:00Z',
     arrival_at: '2026-10-21T08:30:00Z',
+    origin_position: 2,
+    destination_position: 3,
     price_cents: 14500,
     capacity: 40,
   },
@@ -36,7 +40,7 @@ describe('TripBoard: link para escolher o assento', () => {
 
     expect(links).toHaveLength(2)
     for (const link of links) {
-      expect(link).toHaveAttribute('href', '/viagens/1')
+      expect(link).toHaveAttribute('href', '/viagens/1?de=1&ate=4')
     }
   })
 
@@ -47,7 +51,7 @@ describe('TripBoard: link para escolher o assento', () => {
 
     expect(links).toHaveLength(2)
     for (const link of links) {
-      expect(link).toHaveAttribute('href', '/viagens/2')
+      expect(link).toHaveAttribute('href', '/viagens/2?de=2&ate=3')
     }
   })
 

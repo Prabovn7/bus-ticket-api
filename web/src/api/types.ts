@@ -10,6 +10,25 @@ export interface TripResult {
   arrival_at: string
   price_cents: number
   capacity: number
+  origin_position: number // posições das paradas buscadas na rota
+  destination_position: number
+}
+/** Uma parada de GET /api/trips/{id}. O preço é até a próxima parada: null na última. */
+export interface Stop {
+  position: number
+  city_id: number
+  city_name: string
+  uf: string
+  departure_at: string // ISO 8601, em UTC
+  price_to_next_cents: number | null
+}
+
+/** Resposta de GET /api/trips/{id}: a viagem com as paradas em ordem. */
+export interface TripDetail {
+  trip_id: number
+  departure_at: string // ISO 8601, em UTC
+  capacity: number
+  stops: Stop[]
 }
 
 /** Formato dos erros de domínio da API. */
@@ -30,8 +49,16 @@ export interface TokenResponse {
   token_type: string
   expires_in: number
 }
-
-export type SeatState = 'free' | 'held' | 'taken'
+/** Trecho de uma viagem, pelas posições das paradas (origem antes do destino). */
+export interface Stretch {
+  origin: number
+  destination: number
+}
+/** O trecho de uma viagem específica, para contar os livres de várias de uma vez. */
+export interface TripStretch extends Stretch {
+  tripId: number
+}
+export type SeatState = 'free' | 'held' | 'taken' | 'partial'
 
 export interface Seat {
   seat_number: number

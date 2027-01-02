@@ -35,13 +35,13 @@ describe('TripPage', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Carregando assentos')
   })
 
-  it('pede os assentos da viagem que está na URL e mostra a grade', async () => {
+  it('pede os assentos e as paradas da viagem que está na URL e mostra a grade', async () => {
     const { seen } = stubRoutes({ '/api/trips/7/seats': [jsonResponse(mapOf(7))] })
     renderAt('/viagens/7')
 
     expect(await screen.findByRole('group', { name: 'Escolha seu assento' })).toBeInTheDocument()
     expect(screen.getAllByRole('radio')).toHaveLength(40)
-    expect(seen.map((call) => call.url)).toEqual(['/api/trips/7/seats'])
+    expect(seen.map((call) => call.url)).toEqual(['/api/trips/7/seats', '/api/trips/7'])
   })
 
   it('tem o título "Escolher assento" na tela e na aba', async () => {
@@ -93,11 +93,15 @@ describe('TripPage', () => {
     let calls = 0
     vi.stubGlobal(
       'fetch',
-      vi.fn(() =>
-        ++calls === 1
+      vi.fn((input: RequestInfo | URL) => {
+        // Só o pedido dos assentos interessa aqui; as paradas ficam de fora.
+        if (String(input) !== '/api/trips/7/seats') {
+          return Promise.resolve(jsonResponse({ code: 'x', message: 'x' }, 404))
+        }
+        return ++calls === 1
           ? Promise.reject(new TypeError('Failed to fetch'))
-          : Promise.resolve(jsonResponse(mapOf(7))),
-      ),
+          : Promise.resolve(jsonResponse(mapOf(7)))
+      }),
     )
     const user = userEvent.setup()
     renderAt('/viagens/7')
@@ -140,7 +144,9 @@ describe('TripPage', () => {
     stubRoutes({ '/api/trips/7/seats': [jsonResponse(mapOf(7))] })
     renderAt('/viagens/7')
 
-    expect(screen.getByRole('link', { name: 'Voltar à busca' })).toHaveAttribute('href', '/')
+    const back = screen.getByRole('link', { name: 'Voltar à busca' })
+    expect(back).toHaveAttribute('href', '/')
+    expect(back.closest('.voltar')).not.toBeNull()
     await screen.findByRole('group', { name: 'Escolha seu assento' })
   })
 })

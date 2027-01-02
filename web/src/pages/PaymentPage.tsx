@@ -9,6 +9,7 @@ import PaymentPending from '../components/PaymentPending'
 import PayPanel from '../components/PayPanel'
 import PixSimulado from '../components/PixSimulado'
 import ReservationEnded from '../components/ReservationEnded'
+import StretchName from '../components/StretchName'
 import { toHold } from '../hooks/useActiveHold'
 import { useCountdown } from '../hooks/useCountdown'
 import { useReservation } from '../hooks/useReservation'
@@ -28,6 +29,12 @@ function parseReservationId(raw: string | undefined): number | null {
 type Outcome =
   { kind: 'none' } | { kind: 'approved' } | { kind: 'pending' } | { kind: 'ended'; message: string }
 
+// Reserva que acabou: a saída é escolher outro assento no mesmo trecho.
+const ENDED_MESSAGES: Record<string, string> = {
+  cancelled: 'Esta reserva foi cancelada.',
+  expired: 'Sua reserva expirou.',
+}
+
 interface HeldReservationProps {
   reservation: Reservation
   onApproved: () => void
@@ -40,10 +47,11 @@ function HeldReservation({ reservation, onApproved, onPending, onEnded }: HeldRe
   const hold = useMemo(() => toHold(reservation), [reservation])
   const seconds = useCountdown(hold)
   if (hold === null || seconds === null || seconds === 0) {
-    return <ReservationEnded tripId={reservation.trip_id} message="Sua reserva expirou." />
+    return <ReservationEnded reservation={reservation} message="Sua reserva expirou." />
   }
   return (
     <div className="quadro pagamento">
+      <StretchName reservation={reservation} />
       <p>Assento: {reservation.seat_number}</p>
       <p>Valor: {formatBRL(reservation.price_cents)}</p>
       <p>
@@ -73,16 +81,18 @@ function ReservationSummary({ reservationId }: { reservationId: number }) {
   }
   const { reservation } = state
   if (outcome.kind === 'ended') {
-    return <ReservationEnded tripId={reservation.trip_id} message={outcome.message} />
+    return <ReservationEnded reservation={reservation} message={outcome.message} />
   }
   // Em análise, quem confirma é o servidor: ao atualizar, a reserva paga vira a viagem confirmada.
   if (
     outcome.kind === 'approved' ||
     (outcome.kind === 'pending' && reservation.status === 'paid')
   ) {
-    return (
-      <PaymentConfirmed seatNumber={reservation.seat_number} priceCents={reservation.price_cents} />
-    )
+    return <PaymentConfirmed reservation={reservation} />
+  }
+  const endedMessage = ENDED_MESSAGES[reservation.status]
+  if (endedMessage) {
+    return <ReservationEnded reservation={reservation} message={endedMessage} />
   }
   if (reservation.status !== 'held') {
     return (

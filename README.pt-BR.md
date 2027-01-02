@@ -11,31 +11,33 @@ Venda de passagens de ônibus intermunicipais, feita como projeto de portfólio 
 
 English: [README.md](README.md)
 
-> **Status:** Fase 3 de 6 (`v0.3.0`). Catálogo, busca de viagens, contas com login JWT, front-end em React, reserva temporária de assento (10 minutos), pagamento simulado e idempotente com cancelamento e reconciliação, página de checkout e página Minhas reservas estão prontos. Reserva por trecho e mapa de assentos em tempo real vêm nas próximas fases. Veja o [roadmap](#roadmap).
+> **Status:** Fase 4 de 6 (`v0.4.0`). Catálogo, busca de viagens, contas com login JWT, front-end em React, reserva por trecho com preço por perna, reserva temporária de assento (10 minutos), pagamento simulado e idempotente com cancelamento e reconciliação, página de checkout e página Minhas reservas estão prontos. O mapa de assentos em tempo real e o deploy vêm nas próximas fases. Veja o [roadmap](#roadmap).
 
 ## Capturas de tela
 
-O front-end se chama **Ônibora**. Ele segue o tema do sistema e tem um botão para trocar manualmente. As telas abaixo foram geradas com uma API simulada e dados fictícios.
+O front-end se chama **Ônibora**. Ele segue o tema do sistema e tem um botão para trocar manualmente. As telas abaixo mostram dados fictícios.
 
 | Escuro | Claro |
 | --- | --- |
 | ![Busca de viagens, tema escuro](docs/img/search-dark.png) | ![Busca de viagens, tema claro](docs/img/search-light.png) |
 | ![Entrar, tema escuro](docs/img/sign-in-dark.png) | ![Entrar, tema claro](docs/img/sign-in-light.png) |
 | ![Criar conta, tema escuro](docs/img/sign-up-dark.png) | ![Criar conta, tema claro](docs/img/sign-up-light.png) |
+| ![Mapa de assentos de um trecho, tema escuro](docs/img/seats-dark.png) | ![Mapa de assentos de um trecho, tema claro](docs/img/seats-light.png) |
 | ![Checkout, tema escuro](docs/img/checkout-dark.png) | ![Checkout, tema claro](docs/img/checkout-light.png) |
 | ![Minhas reservas, tema escuro](docs/img/my-reservations-dark.png) | ![Minhas reservas, tema claro](docs/img/my-reservations-light.png) |
 
 ## O que funciona hoje
 
-- **Busca de viagens** por origem, destino e data. O preço de uma viagem é a soma dos preços de cada trecho entre as duas cidades.
+- **Busca de viagens** entre quaisquer duas paradas da rota, por data. O preço é a soma dos preços das pernas do trecho, e cada resultado mostra os assentos livres nele.
+- **Reserva por trecho**: na rota São Paulo → Campinas → Ribeirão Preto → Uberaba, o mesmo assento pode ser vendido de São Paulo a Campinas e de novo de Campinas a Uberaba. Trechos sobrepostos nunca dividem uma perna. Preço de perna faltando é erro, nunca passagem mais barata ([ADR 0010](docs/adr/0010-reserva-e-preco-por-trecho.md)). A página da viagem deixa trocar origem e destino, e as páginas de checkout e Minhas reservas mostram os nomes das cidades.
 - **Contas**: cadastro (com login automático em seguida), entrar, sair e sessão restaurada ao recarregar a página.
 - **Autenticação** com access token de vida curta e refresh token rotativo ([ADR 0003](docs/adr/0003-autenticacao-access-curto-e-refresh.md)).
 - **Reserva temporária de assento (hold)**: o passageiro autenticado escolhe um assento na grade e o segura por 10 minutos, com contagem regressiva. Duas pessoas nunca seguram o mesmo assento: o PostgreSQL decide com `UNIQUE(trip_id, seat_number, leg_index)` e `INSERT ... ON CONFLICT` ([ADR 0004](docs/adr/0004-assento-unico-por-perna.md)). Um hold vencido libera o assento na hora (expiração preguiçosa), e um processo separado limpa as reservas antigas ([ADR 0005](docs/adr/0005-expirador-de-holds-em-processo-separado.md)).
-- **Disponibilidade de assentos**: a página da viagem mostra os assentos livres de cada viagem e uma grade de assentos (livre, segurado, ocupado).
+- **Disponibilidade de assentos**: a grade de um trecho mostra quatro estados: livre, livre só neste trecho (vendido em outra parte da rota), segurado e ocupado.
 - **Pagamento idempotente**: uma reserva segura é paga com `POST /api/reservations/{id}/pay` e o cabeçalho `Idempotency-Key`. A mesma chave enviada duas vezes, até ao mesmo tempo, gera **uma** cobrança: a chave fica no PostgreSQL (`PRIMARY KEY (user_id, key)`) e o gateway de pagamento é chamado fora de qualquer transação ([ADR 0007](docs/adr/0007-idempotencia-de-pagamento-no-postgresql.md)). O gateway é simulado e programável (aprova, recusa ou deixa em análise). Nada é cobrado de verdade, e a página de checkout marca o código Pix como simulação.
-- **Cancelamento**: uma reserva segura ou paga pode ser cancelada até a partida da viagem. O assento é liberado na hora e uma reserva paga é estornada por inteiro pelo gateway simulado. Dois cancelamentos simultâneos geram **um** estorno: a garantia vem do estado da reserva sob um lock de linha, não de uma chave ([ADR 0008](docs/adr/0008-cancelamento-e-estornos.md)).
+- **Cancelamento**: uma reserva segura ou paga pode ser cancelada até o ônibus sair da parada de origem da reserva. O assento é liberado na hora e uma reserva paga é estornada por inteiro pelo gateway simulado. Dois cancelamentos simultâneos geram **um** estorno: a garantia vem do estado da reserva sob um lock de linha, não de uma chave ([ADR 0008](docs/adr/0008-cancelamento-e-estornos.md)).
 - **Reconciliação**: o worker consulta o gateway sobre pagamentos que ficaram `pending` (por exemplo, quando o processo caiu entre a cobrança e a confirmação), entrega o assento ou devolve o dinheiro, e repete estornos que falharam durante um cancelamento ([ADR 0009](docs/adr/0009-reconciliacao-de-pagamentos.md)).
-- **Reservas**: o hold sobrevive a recarregar a página, e a página Minhas reservas lista cada reserva com o estado (aguardando pagamento, paga, cancelada, expirada), um link para pagar e um botão de cancelar com confirmação na própria linha.
+- **Reservas**: o hold sobrevive a recarregar a página, e a página Minhas reservas lista cada reserva com as cidades, a data e o horário da partida, o estado (aguardando pagamento, paga, cancelada, expirada), um link para pagar e um botão de cancelar com confirmação na própria linha.
 - **Front-end** com um quadro de horários em estilo de placa de aeroporto, uma cena de estrada no topo das páginas, modo de movimento reduzido e suporte a teclado e leitor de tela.
 - **Script de seed** que cria 4 cidades, uma rota (São Paulo a Uberaba, com Campinas e Ribeirão Preto como paradas) e 7 dias de viagens às 08:00 e às 23:00, com 40 assentos cada.
 
@@ -47,7 +49,7 @@ flowchart LR
 
     subgraph M["Monólito FastAPI, dividido em módulos"]
         A["Camada HTTP"] --> U["users<br/>cadastro, login, refresh, me"]
-        A --> C["catalog<br/>cidades, busca de viagens"]
+        A --> C["catalog<br/>cidades, busca, paradas, preços"]
         A --> BK["booking<br/>mapa de assentos, hold"]
         A --> PY["payments<br/>pagar, cancelar, leituras, reconciliação"]
         BK --> C
@@ -77,10 +79,11 @@ flowchart LR
 | --- | --- | --- |
 | GET | `/health` | Verificação de funcionamento |
 | GET | `/api/cities` | Lista as cidades |
-| GET | `/api/trips?origin=<id>&destination=<id>&date=AAAA-MM-DD` | Busca viagens |
-| GET | `/api/trips/availability?trip_ids=1&trip_ids=2` | Assentos livres por viagem (até 50 viagens) |
-| GET | `/api/trips/{id}/seats` | Mapa de assentos da viagem: cada assento é `free`, `held` ou `taken` |
-| POST | `/api/trips/{id}/holds` | Segura um assento por 10 minutos (exige o access token). Corpo: `{ "seat_number": 7 }`. Devolve `201` com `expires_at` e `expires_in_seconds`; `409` com `seat_unavailable` se outra pessoa já tem o assento |
+| GET | `/api/trips?origin=<id>&destination=<id>&date=AAAA-MM-DD` | Busca viagens entre duas cidades. Cada resultado traz o preço do trecho, `origin_position` e `destination_position` |
+| GET | `/api/trips/{id}` | Uma viagem com as paradas: posição, cidade, horário de saída e preço até a próxima parada |
+| GET | `/api/trips/availability?stretch=12:2:3` | Assentos livres por trecho, no formato `viagem:origem:destino` (repita até 50). `trip_ids=12` pede a viagem inteira |
+| GET | `/api/trips/{id}/seats?origin_position=2&destination_position=3` | Mapa de assentos de um trecho: cada assento é `free`, `partial` (livre aqui, vendido em outra parte), `held` ou `taken`. Sem as duas posições, a viagem inteira |
+| POST | `/api/trips/{id}/holds` | Segura um assento por 10 minutos (exige o access token). Corpo: `{ "seat_number": 7, "origin_position": 2, "destination_position": 3 }`; sem as duas posições, segura a viagem inteira, e campos desconhecidos são recusados. Devolve `201` com `price_cents`, `expires_at` e `expires_in_seconds`. Erros: `409 seat_unavailable`, `409 trip_already_departed` (o ônibus já saiu daquela origem) e `422 invalid_stretch` |
 | GET | `/api/reservations` | Suas reservas (até 50, as mais novas primeiro), com o estado do pagamento. Exige o access token |
 | GET | `/api/reservations/{id}` | Uma reserva, com `expires_in_seconds` enquanto estiver segura. Reserva de outra pessoa, ou que não existe, dá `404` |
 | POST | `/api/reservations/{id}/pay` | Paga uma reserva segura (exige o access token e o cabeçalho `Idempotency-Key`, `422` sem ele). Corpo: `{ "scenario": "approve" }` (ou `decline`, `delay`). Devolve `200` aprovado, `402` recusado (a reserva continua segura) ou `202` em análise. Erros: `409 reservation_not_payable`, `410 hold_expired` (nada é cobrado), `422 idempotency_key_reused` (mesma chave, pedido diferente), `409 request_in_progress`, `409 payment_already_resolved` (a reconciliação resolveu antes) e `409 seat_lost` (aprovado, mas o assento já era de outra pessoa, então é estornado) |
@@ -157,7 +160,7 @@ npm ci
 npm run dev
 ```
 
-Abra o endereço que o Vite mostrar (http://localhost:5173 por padrão), busque São Paulo a Uberaba para hoje, crie uma conta, abra uma viagem, escolha um assento, segure-o e pague com o Pix simulado. O modo demonstração da página de checkout deixa aprovar, recusar ou deixar o pagamento em análise; a página Minhas reservas lista o que você reservou e cancela.
+Abra o endereço que o Vite mostrar (http://localhost:5173 por padrão), busque duas cidades quaisquer da rota para amanhã, crie uma conta, abra uma viagem, escolha um assento, segure-o e pague com o Pix simulado. O modo demonstração da página de checkout deixa aprovar, recusar ou deixar o pagamento em análise; a página Minhas reservas lista o que você reservou e cancela.
 
 ### Testes e verificações
 
@@ -182,11 +185,11 @@ As mesmas verificações rodam no GitHub Actions a cada pull request.
 | 1 | Estrutura do projeto, Compose, catálogo com seed, busca de viagens, contas com JWT, CI, front-end de busca, cadastro e login | Concluída (`v0.1.0`) |
 | 2 | Reserva temporária de assento (10 min) no trecho completo. Começou pela versão ingênua, mostrou o teste de 100 requisições falhando e corrigiu com `UNIQUE(trip_id, seat_number, leg_index)` e `INSERT ... ON CONFLICT`; expiração preguiçosa e ativa; grade de assentos e contagem regressiva no front-end | Concluída (`v0.2.0`) |
 | 3 | Pagamento idempotente (`Idempotency-Key`) no PostgreSQL com gateway simulado chamado fora de qualquer transação, cancelamento com estorno, reconciliação de pagamentos que ficaram pendentes, checkout e Minhas reservas no front-end | Concluída (`v0.3.0`) |
-| 4 | Reserva por trecho (A para B para C para D), preço por perna, testes de sobreposição | Próxima |
-| 5 | Mapa de assentos em tempo real (SSE + Redis pub/sub) | Planejada |
+| 4 | Reserva por trecho (A para B para C para D), preço por perna, testes de sobreposição, seletor de trecho e mapa por trecho no front-end | Concluída (`v0.4.0`) |
+| 5 | Mapa de assentos em tempo real (SSE + Redis pub/sub) | Próxima |
 | 6 | Deploy com CI/CD, Dockerfile e serviço `api` no Compose, resultados do Locust | Planejada |
 
-O teste-chave do projeto: **100 requisições simultâneas para o mesmo assento e trecho, exatamente 1 sucesso.** A Fase 3 acrescenta mais dois: **a mesma `Idempotency-Key` enviada ao mesmo tempo gera uma cobrança**, e **dois cancelamentos simultâneos geram um estorno**.
+O teste-chave do projeto: **100 requisições simultâneas para o mesmo assento e trecho, exatamente 1 sucesso.** A Fase 3 acrescentou mais dois: **a mesma `Idempotency-Key` enviada ao mesmo tempo gera uma cobrança**, e **dois cancelamentos simultâneos geram um estorno**. A Fase 4 acrescentou um: **A até C contra B até D no mesmo assento tem exatamente um vencedor.**
 
 ## Limitações e próximos passos
 
@@ -206,16 +209,16 @@ Lacunas conhecidas desta versão, registradas aqui de propósito. Cada uma está
 
 **Dados**
 
-- A regra de que só a última parada de uma rota pode ter preço nulo é garantida pelo seed e pelo código do serviço, não pelo esquema, e o `SUM` da busca ignora valores nulos. Será corrigido na Fase 4.
+- A regra de que só a última parada de uma rota pode ter preço nulo não está no esquema: não há `NOT NULL` nem trigger. A regra de preço no código recusa um preço faltando (`500 route_fare_unavailable`), o que também faz a busca inteira falhar para aquela rota.
 - O seed cria o que falta, mas não atualiza linhas existentes.
 - `trips` não tem `UNIQUE(route_id, departure_at)`.
 - O filtro de data da busca não usa índice.
-- A busca não mostra paradas intermediárias nem preços por trecho até a Fase 4.
+- A busca ainda lista uma viagem cujo ônibus já saiu da parada de origem. O hold é recusado com `409 trip_already_departed`.
 
 **Reserva de assento (hold)**
 
 - Uma reserva é um assento. Comprar vários assentos em uma só compra ainda não é suportado.
-- O hold cobre apenas a viagem inteira. Trechos parciais (A para B, B para C) vêm na Fase 4; o esquema já tem `leg_index` para isso.
+- Se o pedido das paradas falhar, os seletores de trecho da página da viagem somem sem aviso.
 - O mapa de assentos é lido ao abrir a página e depois de um conflito. Ele não se atualiza sozinho até o mapa em tempo real (Fase 5).
 - A contagem regressiva ignora a latência da rede. Quem decide é o servidor: um pedido atrasado falha mesmo que a tela ainda mostre um segundo ([ADR 0006](docs/adr/0006-contador-do-hold-com-relogio-monotonico.md)).
 - O assento escolhido antes de entrar não é lembrado ao passar pela página Entrar. Depois de entrar, a pessoa volta à página da viagem, mas o cadastro ainda leva à página inicial.
@@ -242,10 +245,10 @@ Lacunas conhecidas desta versão, registradas aqui de propósito. Cada uma está
 - Não há animação de saída entre páginas.
 - As páginas Entrar e Criar conta não redirecionam quem já está autenticado.
 - O cliente da API confia nos tipos da resposta (`as T`) e não valida nada em tempo de execução.
-- Minhas reservas mostra a viagem só pelo número: a resposta da reserva ainda não traz nomes de cidade nem horários.
+- Os estados dos assentos no mapa se distinguem por borda, cor e símbolo; a legenda embaixo é só texto.
 - Quando um cancelamento falha (por exemplo, `409` porque a viagem já partiu), a linha mostra a mensagem, mas a lista não é recarregada, então uma mudança feita em outro lugar só aparece depois de recarregar.
 - Depois de um cancelamento com sucesso, o foco do teclado não é movido: o botão que o tinha desaparece.
-- Se uma conta segura dois assentos na mesma viagem, só o hold mais recente é retomado ao recarregar.
+- Se uma conta segura dois assentos no mesmo trecho de uma viagem, só o hold mais recente é retomado ao recarregar.
 
 **Infraestrutura**
 
@@ -264,6 +267,7 @@ Lacunas conhecidas desta versão, registradas aqui de propósito. Cada uma está
 - [ADR 0007: idempotência do pagamento no PostgreSQL, com o gateway fora da transação](docs/adr/0007-idempotencia-de-pagamento-no-postgresql.md)
 - [ADR 0008: cancelamento idempotente pelo estado da reserva, com o estorno fora da transação](docs/adr/0008-cancelamento-e-estornos.md)
 - [ADR 0009: reconciliação de pagamentos no processo do worker](docs/adr/0009-reconciliacao-de-pagamentos.md)
+- [ADR 0010: reserva e preço por trecho](docs/adr/0010-reserva-e-preco-por-trecho.md)
 
 ## Licença
 

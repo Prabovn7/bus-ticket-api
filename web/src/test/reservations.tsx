@@ -1,9 +1,11 @@
 import { render, screen } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { vi } from 'vitest'
+import type { TripDetail } from '../api/types'
 import type { AuthContextValue } from '../auth/authContext'
 import { routes } from '../router'
 import { authWrapper, fakeAuth } from './auth'
+import { jsonResponse } from './http'
 import { ME, reservationOf } from './payment'
 
 /** O que os testes de "Minhas reservas" têm em comum: as reservas, o roteiro da API e a tela aberta. */
@@ -59,11 +61,17 @@ function answer(next: ApiReply | undefined): Promise<Response> {
 /**
  * Responde à lista de reservas e, na ordem do roteiro, a cada pedido de cancelamento. Uma
  * chamada além do roteiro falha, então uma leitura ou um cancelamento a mais derruba o teste.
+ * A viagem fora de `trips` falha como rede fora do ar, e cada consulta de viagem é anotada.
  */
-export function stubMyReservationsApi(lists: ApiReply[], cancels: ApiReply[] = []) {
+export function stubMyReservationsApi(
+  lists: ApiReply[],
+  cancels: ApiReply[] = [],
+  trips: TripDetail[] = [],
+) {
   const listQueue = [...lists]
   const cancelQueue = [...cancels]
   const cancelCalls: CancelCall[] = []
+  const tripReads: number[] = []
   let listReads = 0
 
   const fetchMock = vi.fn<typeof fetch>((input, init) => {
@@ -77,10 +85,16 @@ export function stubMyReservationsApi(lists: ApiReply[], cancels: ApiReply[] = [
       cancelCalls.push({ id: Number(cancel[1]), method: init?.method })
       return answer(cancelQueue.shift())
     }
+    const trip = /^\/api\/trips\/(\d+)$/.exec(url)
+    if (trip) {
+      tripReads.push(Number(trip[1]))
+      const found = trips.find((candidate) => candidate.trip_id === Number(trip[1]))
+      return answer(found ? jsonResponse(found) : undefined)
+    }
     return Promise.reject(new Error(`Chamada inesperada: ${url}`))
   })
   vi.stubGlobal('fetch', fetchMock)
-  return { cancelCalls, listReads: () => listReads }
+  return { cancelCalls, tripReads, listReads: () => listReads }
 }
 
 /** Abre /minhas-reservas, por padrão com a pessoa logada. */

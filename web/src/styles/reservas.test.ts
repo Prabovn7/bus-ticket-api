@@ -98,6 +98,10 @@ describe('CSS das reservas: forma e comportamento', () => {
     expect(ruleBody(reservas, '.reserva-preco')).toMatch(/tabular-nums/)
   })
 
+  it('a data da partida fica numa linha própria, abaixo das cidades', () => {
+    expect(ruleBody(reservas, '.reserva-partida')).toMatch(/display:\s*block/)
+  })
+
   it('o hover só vale em tela com mouse', () => {
     const outsideHover = reservas.split('@media (hover: hover)')[0]
 
