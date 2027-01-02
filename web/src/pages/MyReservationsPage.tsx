@@ -4,10 +4,15 @@ import BoardState from '../components/BoardState'
 import HeroScene from '../components/HeroScene'
 import ReservationItem from '../components/ReservationItem'
 import { useReservations } from '../hooks/useReservations'
+import { useTrips } from '../hooks/useTrips'
+import { stretchName } from '../lib/stretch'
 
 /** A lista de reservas da pessoa logada: carregando, erro, vazia ou com as reservas. */
 function ReservationList() {
   const { state, reload } = useReservations()
+  const trips = useTrips(
+    state.status === 'success' ? state.reservations.map((reservation) => reservation.trip_id) : [],
+  )
   if (state.status === 'loading') {
     return <p role="status">Carregando reservas</p>
   }
@@ -28,7 +33,11 @@ function ReservationList() {
   return (
     <ul className="reservas" aria-label="Suas reservas">
       {state.reservations.map((reservation) => (
-        <ReservationItem key={reservation.id} reservation={reservation} />
+        <ReservationItem
+          key={reservation.id}
+          reservation={reservation}
+          stretch={stretchName(trips.get(reservation.trip_id), reservation)}
+        />
       ))}
     </ul>
   )

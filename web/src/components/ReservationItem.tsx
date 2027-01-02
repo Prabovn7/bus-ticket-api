@@ -26,10 +26,12 @@ function cancelledMessage(refundStatus: string): string {
 
 interface ReservationItemProps {
   reservation: Reservation
+  /** "Origem → Destino", ou null enquanto não se sabem as cidades. */
+  stretch: string | null
 }
 
 /** Uma reserva da lista, com Pagar (se estiver em espera) e Cancelar com confirmação na linha. */
-function ReservationItem({ reservation }: ReservationItemProps) {
+function ReservationItem({ reservation, stretch }: ReservationItemProps) {
   const [asking, setAsking] = useState(false)
   // O botão Confirmar fica desabilitado enquanto o pedido está em andamento: não há segundo envio.
   const [cancelling, setCancelling] = useState(false)
@@ -74,7 +76,7 @@ function ReservationItem({ reservation }: ReservationItemProps) {
   return (
     <li className="reserva">
       <p className="reserva-assento">Assento {reservation.seat_number}</p>
-      <p className="reserva-viagem">Viagem {reservation.trip_id}</p>
+      <p className="reserva-viagem">{stretch ?? `Viagem ${reservation.trip_id}`}</p>
       <p className="reserva-preco">{formatBRL(reservation.price_cents)}</p>
       <p className={`reserva-status reserva-status-${status}`}>{STATUS_LABELS[status] ?? status}</p>
       {hasActions ? (
