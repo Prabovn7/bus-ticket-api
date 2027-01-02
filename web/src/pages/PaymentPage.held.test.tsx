@@ -34,7 +34,7 @@ describe('PaymentPage: reserva em espera', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Sua reserva expirou.')
     expect(screen.getByRole('link', { name: 'Escolher outro assento' })).toHaveAttribute(
       'href',
-      '/viagens/7',
+      '/viagens/7?de=1&ate=4',
     )
     expect(screen.queryByRole('button', { name: 'Pagar' })).toBeNull()
     expect(screen.queryByRole('timer')).toBeNull()

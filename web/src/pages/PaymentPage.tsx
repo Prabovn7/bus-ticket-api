@@ -40,7 +40,7 @@ function HeldReservation({ reservation, onApproved, onPending, onEnded }: HeldRe
   const hold = useMemo(() => toHold(reservation), [reservation])
   const seconds = useCountdown(hold)
   if (hold === null || seconds === null || seconds === 0) {
-    return <ReservationEnded tripId={reservation.trip_id} message="Sua reserva expirou." />
+    return <ReservationEnded reservation={reservation} message="Sua reserva expirou." />
   }
   return (
     <div className="quadro pagamento">
@@ -73,7 +73,7 @@ function ReservationSummary({ reservationId }: { reservationId: number }) {
   }
   const { reservation } = state
   if (outcome.kind === 'ended') {
-    return <ReservationEnded tripId={reservation.trip_id} message={outcome.message} />
+    return <ReservationEnded reservation={reservation} message={outcome.message} />
   }
   // Em análise, quem confirma é o servidor: ao atualizar, a reserva paga vira a viagem confirmada.
   if (
