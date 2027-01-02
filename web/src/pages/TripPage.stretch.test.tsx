@@ -36,7 +36,7 @@ function holdResponse(): Response {
 }
 
 /** Anota os pedidos de mapa e de reserva da viagem 7, com o que veio na URL. */
-function stubApi() {
+function stubApi(hold: () => Response = holdResponse) {
   const seatUrls: string[] = []
   const holdBodies: unknown[] = []
   vi.stubGlobal(
@@ -49,7 +49,7 @@ function stubApi() {
       }
       if (url === '/api/trips/7/holds') {
         holdBodies.push(JSON.parse(String(init?.body)))
-        return Promise.resolve(holdResponse())
+        return Promise.resolve(hold())
       }
       return Promise.resolve(jsonResponse([]))
     }),
@@ -84,6 +84,22 @@ describe('TripPage: trecho da viagem', () => {
     await user.click(screen.getByRole('button', { name: 'Reservar assento 7' }))
 
     expect(holdBodies).toEqual([{ seat_number: 7, origin_position: 2, destination_position: 3 }])
+  })
+
+  it('assento tomado (409): avisa e recarrega o mapa do mesmo trecho', async () => {
+    const { seatUrls } = stubApi(() =>
+      jsonResponse({ code: 'seat_unavailable', message: 'Assento indisponível.' }, 409),
+    )
+    const user = userEvent.setup()
+    renderAt('/viagens/7?de=2&ate=3')
+
+    await user.click(await radio('Assento 7, livre'))
+    await user.click(screen.getByRole('button', { name: 'Reservar assento 7' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Esse assento acabou de ser')
+    await radio('Assento 7, livre')
+    const url = '/api/trips/7/seats?origin_position=2&destination_position=3'
+    expect(seatUrls).toEqual([url, url])
   })
 
   it('sem login, o Entrar guarda o caminho com o trecho', async () => {

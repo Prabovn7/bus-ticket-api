@@ -145,7 +145,18 @@ describe('SeatGrid', () => {
     expect(new Set([markOf('selecionado'), markOf('reservado'), markOf('ocupado')]).size).toBe(3)
   })
 
-  it('a legenda explica as quatro situações em texto visível', () => {
+  it('o assento parcial tem visual e marca próprios, diferentes dos outros', () => {
+    const seats: Seat[] = [...seatsOf(6), { seat_number: 7, status: 'partial' }]
+    const { container } = render(<SeatGrid seats={seats} selected={1} onSelect={() => {}} />)
+    const markOf = (state: string) =>
+      container.querySelector(`[data-estado="${state}"] .assento-marca`)?.textContent
+
+    expect(markOf('parcial')).toBeTruthy()
+    const marks = ['selecionado', 'parcial', 'reservado', 'ocupado'].map(markOf)
+    expect(new Set(marks).size).toBe(4)
+  })
+
+  it('a legenda explica as cinco situações em texto visível', () => {
     render(<SeatGrid seats={seatsOf()} selected={null} onSelect={() => {}} />)
 
     const legend = screen.getByRole('list', { name: 'Legenda dos assentos' })
@@ -153,11 +164,12 @@ describe('SeatGrid', () => {
       .getAllByRole('listitem')
       .map((item) => item.textContent)
 
-    expect(items).toHaveLength(4)
+    expect(items).toHaveLength(5)
     expect(items.join(' ')).toMatch(/livre/i)
     expect(items.join(' ')).toMatch(/selecionado/i)
     expect(items.join(' ')).toMatch(/reservado por outra pessoa/i)
     expect(items.join(' ')).toMatch(/ocupado/i)
+    expect(items.join(' ')).toMatch(/livre neste trecho/i)
   })
 
   it('duas grades na mesma tela não dividem a seleção (nome de radio único)', () => {

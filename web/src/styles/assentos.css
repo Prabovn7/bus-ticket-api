@@ -87,6 +87,13 @@
   color: var(--sobre-ambar);
   border-color: var(--ambar);
 }
+/* Livre neste trecho, mas vendido em outra parte da viagem: comprável, com a borda tracejada. */
+.assento[data-estado='parcial'] .assento-caixa {
+  background: var(--quadro-2);
+  color: var(--quadro-texto);
+  border-color: var(--livre-claro);
+  border-style: dashed;
+}
 
 .assento[data-estado='reservado'] .assento-caixa {
   background: var(--quadro);
