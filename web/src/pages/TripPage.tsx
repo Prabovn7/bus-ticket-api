@@ -9,9 +9,11 @@ import ErrorMessage from '../components/ErrorMessage'
 import HeroScene from '../components/HeroScene'
 import HoldPanel from '../components/HoldPanel'
 import SeatGrid from '../components/SeatGrid'
+import StretchPicker from '../components/StretchPicker'
 import { useActiveHold } from '../hooks/useActiveHold'
 import { useCountdown } from '../hooks/useCountdown'
 import { useSeatMap } from '../hooks/useSeatMap'
+import { useTrip } from '../hooks/useTrip'
 
 const NOT_FOUND_MESSAGE = 'Viagem não encontrada.'
 const SEAT_TAKEN_MESSAGE = 'Esse assento acabou de ser reservado por outra pessoa. Escolha outro.'
@@ -38,10 +40,14 @@ function parseStretch(params: URLSearchParams): Stretch | undefined {
 
 function SeatPicker({ tripId, stretch }: { tripId: number; stretch: Stretch | undefined }) {
   const { state, reload } = useSeatMap(tripId, stretch)
+  const trip = useTrip(tripId)
   const { status } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const [selected, setSelected] = useState<number | null>(null)
+  // O assento escolhido vale só para o trecho em que foi escolhido.
+  const stretchKey = `${stretch?.origin}:${stretch?.destination}`
+  const [choice, setChoice] = useState<{ key: string; seat: number } | null>(null)
+  const selected = choice?.key === stretchKey ? choice.seat : null
   const [hold, setHold] = useState<Hold | null>(null)
   const [pending, setPending] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
@@ -90,7 +96,7 @@ function SeatPicker({ tripId, stretch }: { tripId: number; stretch: Stretch | un
       }
       if (error instanceof ApiRequestError && error.code === 'seat_unavailable') {
         setNotice(SEAT_TAKEN_MESSAGE)
-        setSelected(null)
+        setChoice(null)
         reload()
         return
       }
@@ -105,14 +111,22 @@ function SeatPicker({ tripId, stretch }: { tripId: number; stretch: Stretch | un
     // O hold retomado continuaria vindo do servidor: guardamos o id para não mostrá-lo de novo.
     setDismissedId(active?.id ?? null)
     setHold(null)
-    setSelected(null)
+    setChoice(null)
     setNotice(null)
     reload()
   }
 
   function select(seatNumber: number) {
-    setSelected(seatNumber)
+    setChoice({ key: stretchKey, seat: seatNumber })
     setNotice(null)
+  }
+
+  function changeStretch(next: Stretch) {
+    setNotice(null)
+    // replace: o botão voltar continua levando à busca, e não a cada trecho já visto.
+    void navigate(`${location.pathname}?de=${next.origin}&ate=${next.destination}`, {
+      replace: true,
+    })
   }
 
   if (active && seconds !== null) {
@@ -127,32 +141,44 @@ function SeatPicker({ tripId, stretch }: { tripId: number; stretch: Stretch | un
       </div>
     )
   }
-  if (state.status === 'loading' || !resumed.ready) {
-    return <p role="status">Carregando assentos</p>
+  function seats() {
+    if (state.status === 'loading' || !resumed.ready) {
+      return <p role="status">Carregando assentos</p>
+    }
+    if (state.status === 'error') {
+      const retry = state.error.code === 'network_error' ? reload : undefined
+      return <BoardState kind="error" message={state.error.message} onRetry={retry} />
+    }
+    return (
+      <>
+        <SeatGrid seats={state.seatMap.seats} selected={selected} onSelect={select} />
+        <p>
+          {selected === null ? 'Nenhum assento selecionado.' : `Assento ${selected} selecionado.`}
+        </p>
+        {notice ? <ErrorMessage>{notice}</ErrorMessage> : null}
+        {selected !== null ? (
+          <button
+            type="button"
+            className="botao"
+            disabled={pending || status === 'loading'}
+            onClick={() => void reserve()}
+          >
+            {status === 'anonymous'
+              ? `Entrar para reservar o assento ${selected}`
+              : `Reservar assento ${selected}`}
+          </button>
+        ) : null}
+      </>
+    )
   }
-  if (state.status === 'error') {
-    const retry = state.error.code === 'network_error' ? reload : undefined
-    return <BoardState kind="error" message={state.error.message} onRetry={retry} />
-  }
+
+  // Os seletores ficam fora de seats(): continuam na tela, com o foco, enquanto o mapa recarrega.
   return (
     <>
-      <SeatGrid seats={state.seatMap.seats} selected={selected} onSelect={select} />
-      <p>
-        {selected === null ? 'Nenhum assento selecionado.' : `Assento ${selected} selecionado.`}
-      </p>
-      {notice ? <ErrorMessage>{notice}</ErrorMessage> : null}
-      {selected !== null ? (
-        <button
-          type="button"
-          className="botao"
-          disabled={pending || status === 'loading'}
-          onClick={() => void reserve()}
-        >
-          {status === 'anonymous'
-            ? `Entrar para reservar o assento ${selected}`
-            : `Reservar assento ${selected}`}
-        </button>
+      {trip ? (
+        <StretchPicker trip={trip} stretch={stretch} disabled={pending} onChange={changeStretch} />
       ) : null}
+      {seats()}
     </>
   )
 }
@@ -172,12 +198,8 @@ function TripPage() {
       {id === null ? (
         <BoardState kind="error" message={NOT_FOUND_MESSAGE} />
       ) : (
-        // A chave zera o assento escolhido quando a URL passa para outra viagem ou trecho.
-        <SeatPicker
-          key={`${id}:${stretch?.origin}:${stretch?.destination}`}
-          tripId={id}
-          stretch={stretch}
-        />
+        // A chave zera tudo quando a URL passa para outra viagem.
+        <SeatPicker key={id} tripId={id} stretch={stretch} />
       )}
     </section>
   )

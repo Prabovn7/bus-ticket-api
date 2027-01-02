@@ -123,3 +123,24 @@
   color: var(--quadro-mudo);
   font-size: 0.9375rem;
 }
+
+/* Seletores do trecho, acima do mapa: empilhados no celular, lado a lado em tela larga. */
+.trecho {
+  display: grid;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.trecho-preco {
+  margin: 0;
+}
+
+@media (min-width: 48rem) {
+  .trecho {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .trecho-preco {
+    grid-column: 1 / -1;
+  }
+}
