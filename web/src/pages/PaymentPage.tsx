@@ -9,6 +9,7 @@ import PaymentPending from '../components/PaymentPending'
 import PayPanel from '../components/PayPanel'
 import PixSimulado from '../components/PixSimulado'
 import ReservationEnded from '../components/ReservationEnded'
+import StretchName from '../components/StretchName'
 import { toHold } from '../hooks/useActiveHold'
 import { useCountdown } from '../hooks/useCountdown'
 import { useReservation } from '../hooks/useReservation'
@@ -44,6 +45,7 @@ function HeldReservation({ reservation, onApproved, onPending, onEnded }: HeldRe
   }
   return (
     <div className="quadro pagamento">
+      <StretchName reservation={reservation} />
       <p>Assento: {reservation.seat_number}</p>
       <p>Valor: {formatBRL(reservation.price_cents)}</p>
       <p>
@@ -80,9 +82,7 @@ function ReservationSummary({ reservationId }: { reservationId: number }) {
     outcome.kind === 'approved' ||
     (outcome.kind === 'pending' && reservation.status === 'paid')
   ) {
-    return (
-      <PaymentConfirmed seatNumber={reservation.seat_number} priceCents={reservation.price_cents} />
-    )
+    return <PaymentConfirmed reservation={reservation} />
   }
   if (reservation.status !== 'held') {
     return (
