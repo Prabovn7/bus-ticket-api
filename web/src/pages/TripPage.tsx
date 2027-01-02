@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { createHold } from '../api/booking'
 import { ApiRequestError } from '../api/client'
-import type { Hold } from '../api/types'
+import type { Hold, Stretch } from '../api/types'
 import { useAuth } from '../auth/useAuth'
 import BoardState from '../components/BoardState'
 import ErrorMessage from '../components/ErrorMessage'
@@ -17,17 +17,27 @@ const NOT_FOUND_MESSAGE = 'Viagem não encontrada.'
 const SEAT_TAKEN_MESSAGE = 'Esse assento acabou de ser reservado por outra pessoa. Escolha outro.'
 const GENERIC_MESSAGE = 'Algo deu errado. Tente de novo.'
 
-/** Só inteiros positivos escritos com dígitos: "1e3", "1.5" e "-3" não são ids de viagem. */
-function parseTripId(raw: string | undefined): number | null {
+/** Só inteiros positivos escritos com dígitos: "1e3", "1.5" e "-3" não valem. */
+function parsePositive(raw: string | null | undefined): number | null {
   if (!raw || !/^\d+$/.test(raw)) {
     return null
   }
-  const id = Number(raw)
-  return Number.isSafeInteger(id) && id > 0 ? id : null
+  const value = Number(raw)
+  return Number.isSafeInteger(value) && value > 0 ? value : null
 }
 
-function SeatPicker({ tripId }: { tripId: number }) {
-  const { state, reload } = useSeatMap(tripId)
+/** O trecho vem de ?de=&ate=. Par incompleto ou inválido vale como a viagem inteira. */
+function parseStretch(params: URLSearchParams): Stretch | undefined {
+  const origin = parsePositive(params.get('de'))
+  const destination = parsePositive(params.get('ate'))
+  if (origin === null || destination === null || origin >= destination) {
+    return undefined
+  }
+  return { origin, destination }
+}
+
+function SeatPicker({ tripId, stretch }: { tripId: number; stretch: Stretch | undefined }) {
+  const { state, reload } = useSeatMap(tripId, stretch)
   const { status } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
@@ -50,8 +60,8 @@ function SeatPicker({ tripId }: { tripId: number }) {
   }, [])
 
   function goToLogin() {
-    // Guarda só o caminho (texto), para o Entrar saber para onde voltar.
-    void navigate('/entrar', { state: { from: location.pathname } })
+    // Guarda o caminho com o trecho (texto), para o Entrar saber para onde voltar.
+    void navigate('/entrar', { state: { from: `${location.pathname}${location.search}` } })
   }
 
   async function reserve() {
@@ -69,7 +79,7 @@ function SeatPicker({ tripId }: { tripId: number }) {
     request.current = controller
 
     try {
-      setHold(await createHold(tripId, selected, controller.signal))
+      setHold(await createHold(tripId, selected, controller.signal, stretch))
     } catch (error) {
       if (controller.signal.aborted) {
         return
@@ -149,7 +159,9 @@ function SeatPicker({ tripId }: { tripId: number }) {
 
 function TripPage() {
   const { tripId } = useParams()
-  const id = parseTripId(tripId)
+  const [params] = useSearchParams()
+  const id = parsePositive(tripId)
+  const stretch = parseStretch(params)
 
   return (
     <section>
@@ -160,8 +172,12 @@ function TripPage() {
       {id === null ? (
         <BoardState kind="error" message={NOT_FOUND_MESSAGE} />
       ) : (
-        // A chave zera o assento escolhido quando a URL passa para outra viagem.
-        <SeatPicker key={id} tripId={id} />
+        // A chave zera o assento escolhido quando a URL passa para outra viagem ou trecho.
+        <SeatPicker
+          key={`${id}:${stretch?.origin}:${stretch?.destination}`}
+          tripId={id}
+          stretch={stretch}
+        />
       )}
     </section>
   )
