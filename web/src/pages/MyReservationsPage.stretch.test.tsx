@@ -16,7 +16,7 @@ const trip: TripDetail = {
     city_id: index + 1,
     city_name,
     uf: 'SP',
-    departure_at: '2026-11-21T08:00:00Z',
+    departure_at: `2026-11-21T${String(8 + index).padStart(2, '0')}:00:00Z`,
     price_to_next_cents: index < 3 ? 3000 : null,
   })),
 }
@@ -44,6 +44,18 @@ describe('MyReservationsPage: trecho pelas cidades', () => {
     expect(within(item).queryByText('Viagem 7')).toBeNull()
   })
 
+  it('mostra a data e a hora de saída da cidade de origem, no horário de São Paulo', async () => {
+    stubMyReservationsApi([jsonResponse([first, second])], [], [trip])
+    renderMyReservations()
+
+    expect(
+      await within(await itemFor(12)).findByText('Saída: 21/11/2026 às 06:00'),
+    ).toBeInTheDocument()
+    expect(
+      await within(await itemFor(5)).findByText('Saída: 21/11/2026 às 07:00'),
+    ).toBeInTheDocument()
+  })
+
   it('duas reservas da mesma viagem: uma só consulta, e cada uma com o seu trecho', async () => {
     const api = stubMyReservationsApi([jsonResponse([first, second])], [], [trip])
     renderMyReservations()
@@ -65,5 +77,6 @@ describe('MyReservationsPage: trecho pelas cidades', () => {
     await vi.waitFor(() => expect(api.tripReads).toEqual([7]))
     expect(within(item).getByText('Viagem 7')).toBeInTheDocument()
     expect(within(item).getByRole('button', { name: 'Cancelar reserva' })).toBeInTheDocument()
+    expect(within(item).queryByText(/^Saída:/)).toBeNull()
   })
 })

@@ -5,6 +5,7 @@ import {
   formatClock,
   formatCountdown,
   formatDay,
+  formatDeparture,
   formatDuration,
   isNextDay,
   todayInSaoPaulo,
@@ -88,5 +89,15 @@ describe('formatCountdown', () => {
 
   it('nunca mostra tempo negativo', () => {
     expect(formatCountdown(-3)).toBe('00:00')
+  })
+})
+
+describe('formatDeparture', () => {
+  it('mostra a data e a hora em São Paulo', () => {
+    expect(formatDeparture('2026-11-21T08:00:00Z')).toBe('21/11/2026 às 05:00')
+  })
+
+  it('perto da meia-noite, usa o dia de São Paulo, não o do UTC', () => {
+    expect(formatDeparture('2026-11-21T02:30:00Z')).toBe('20/11/2026 às 23:30')
   })
 })

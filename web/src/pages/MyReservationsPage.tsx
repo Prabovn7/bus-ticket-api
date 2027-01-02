@@ -5,7 +5,7 @@ import HeroScene from '../components/HeroScene'
 import ReservationItem from '../components/ReservationItem'
 import { useReservations } from '../hooks/useReservations'
 import { useTrips } from '../hooks/useTrips'
-import { stretchName } from '../lib/stretch'
+import { stretchDeparture, stretchName } from '../lib/stretch'
 
 /** A lista de reservas da pessoa logada: carregando, erro, vazia ou com as reservas. */
 function ReservationList() {
@@ -37,6 +37,7 @@ function ReservationList() {
           key={reservation.id}
           reservation={reservation}
           stretch={stretchName(trips.get(reservation.trip_id), reservation)}
+          departure={stretchDeparture(trips.get(reservation.trip_id), reservation)}
         />
       ))}
     </ul>

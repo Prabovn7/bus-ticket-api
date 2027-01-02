@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { ApiRequestError } from '../api/client'
 import { cancelReservation } from '../api/reservations'
 import type { CancelResult, Reservation } from '../api/types'
-import { formatBRL } from '../lib/formatting'
+import { formatBRL, formatDeparture } from '../lib/formatting'
 import ErrorMessage from './ErrorMessage'
 
 const STATUS_LABELS: Record<string, string> = {
@@ -28,10 +28,12 @@ interface ReservationItemProps {
   reservation: Reservation
   /** "Origem → Destino", ou null enquanto não se sabem as cidades. */
   stretch: string | null
+  /** Partida da cidade de origem (ISO), ou null pelo mesmo motivo. */
+  departure: string | null
 }
 
 /** Uma reserva da lista, com Pagar (se estiver em espera) e Cancelar com confirmação na linha. */
-function ReservationItem({ reservation, stretch }: ReservationItemProps) {
+function ReservationItem({ reservation, stretch, departure }: ReservationItemProps) {
   const [asking, setAsking] = useState(false)
   // O botão Confirmar fica desabilitado enquanto o pedido está em andamento: não há segundo envio.
   const [cancelling, setCancelling] = useState(false)
@@ -76,7 +78,12 @@ function ReservationItem({ reservation, stretch }: ReservationItemProps) {
   return (
     <li className="reserva">
       <p className="reserva-assento">Assento {reservation.seat_number}</p>
-      <p className="reserva-viagem">{stretch ?? `Viagem ${reservation.trip_id}`}</p>
+      <p className="reserva-viagem">
+        {stretch ?? `Viagem ${reservation.trip_id}`}
+        {departure ? (
+          <span className="reserva-partida">Saída: {formatDeparture(departure)}</span>
+        ) : null}
+      </p>
       <p className="reserva-preco">{formatBRL(reservation.price_cents)}</p>
       <p className={`reserva-status reserva-status-${status}`}>{STATUS_LABELS[status] ?? status}</p>
       {hasActions ? (
