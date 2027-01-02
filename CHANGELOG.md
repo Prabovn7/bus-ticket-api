@@ -4,6 +4,49 @@ All notable changes to this project are documented here, one block per phase.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project uses [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2027-01-02
+
+Phase 4: reservation by stretch, with per-leg pricing, from the API to the front end.
+
+### Added
+
+- Hold a seat for part of a trip: `POST /api/trips/{id}/holds` takes `origin_position` and
+  `destination_position` (both, or neither for the whole trip). The same seat can be sold on
+  stretches that do not overlap ([ADR 0010](docs/adr/0010-reserva-e-preco-por-trecho.md)).
+- A single fare rule sums the legs of the stretch and refuses a missing leg price
+  (`500 route_fare_unavailable`) instead of charging less.
+- `GET /api/trips/{id}`: the trip with its stops, departure times and per-leg prices.
+- Seat map by stretch, with a new `partial` status for a seat that is free on the stretch but
+  used elsewhere on the route.
+- Free seats per stretch in `GET /api/trips/availability` (`stretch=trip:origin:destination`).
+- Trip search results include `origin_position` and `destination_position`.
+- Front end: the search counts and links by stretch, the trip page changes origin and
+  destination (with a stops line on wide screens), partially used seats have a dashed border and
+  an accessible label, and the checkout and My reservations pages name the cities. My
+  reservations also shows the departure date. New screenshots in `docs/img/`.
+- Tests: A to C against B to D on the same seat has exactly one winner, adjacent stretches do not
+  compete, and paying and cancelling a partial stretch. 360 backend tests and 567 front-end tests.
+
+### Changed
+
+- A trip counts as departed, for a hold, when the bus leaves the requested origin stop. A
+  reservation can be cancelled until the bus leaves its origin stop.
+- The hold request rejects unknown fields (`422`).
+
+### Fixed
+
+- After a reload, the trip page resumes only the hold of the stretch on screen.
+- "Choose another seat" returns to the same stretch.
+- The payment page of a cancelled or expired reservation offers a link to choose another seat.
+- The stretch selectors stay visible while a seat is held.
+- The payment worker loads the user model, so reconciliation no longer fails.
+- The countdown test no longer depends on the speed of the machine.
+- The seat map title is no longer cut off, and the back to search link uses the theme colors.
+
+### Known limitations
+
+See "Limitations and next steps" in the [README](README.md).
+
 ## [0.3.0] - 2026-11-27
 
 Phase 3: idempotent payment with a simulated gateway, cancellation, reconciliation, and the
@@ -138,5 +181,7 @@ Phase 1: structure, catalog, trip search, accounts and the first front end.
 
 See "Limitations and next steps" in the [README](README.md).
 
+[0.4.0]: https://github.com/Prabovn7/bus-ticket-api/releases/tag/v0.4.0
+[0.3.0]: https://github.com/Prabovn7/bus-ticket-api/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Prabovn7/bus-ticket-api/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Prabovn7/bus-ticket-api/releases/tag/v0.1.0
