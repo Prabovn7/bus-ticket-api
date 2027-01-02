@@ -12,6 +12,9 @@
 }
 
 .assentos legend {
+  /* Flutuar tira o título da borda do fieldset e o põe dentro do quadro. */
+  float: left;
+  width: 100%;
   padding: 0;
   margin-bottom: 0.75rem;
   font-family: var(--fonte-titulo);
@@ -21,6 +24,7 @@
 
 .assentos-grade {
   display: grid;
+  clear: both;
   gap: 0.5rem;
   justify-content: center;
 }

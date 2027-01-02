@@ -97,3 +97,13 @@ describe('CSS dos assentos: forma e comportamento', () => {
     }
   })
 })
+
+describe('CSS dos assentos: título do mapa', () => {
+  it('o título fica dentro do quadro, e não em cima da borda', () => {
+    const titulo = ruleBody(assentos, '.assentos legend')
+
+    expect(titulo).toMatch(/float:\s*left/)
+    expect(titulo).toMatch(/width:\s*100%/)
+    expect(ruleBody(assentos, '.assentos-grade')).toMatch(/clear:\s*both/)
+  })
+})
