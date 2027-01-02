@@ -3,7 +3,7 @@ import { listReservations } from '../api/reservations'
 import type { Hold, Reservation, Stretch } from '../api/types'
 
 interface Found {
-  tripId: number
+  key: string
   holds: Hold[]
 }
 
@@ -36,7 +36,7 @@ export function toHold(reservation: Reservation): Hold | null {
  *
  * Só consulta com `enabled` (pessoa logada). Se a consulta falhar, segue sem hold: a escolha
  * de assento continua funcionando. `ready` é falso só enquanto a consulta está em andamento.
- * O resultado guarda o tripId, então um resultado de outra viagem nunca é usado.
+ * O resultado guarda a viagem e o trecho, então um resultado antigo nunca é usado.
  */
 export function useActiveHold(
   tripId: number,
@@ -44,6 +44,9 @@ export function useActiveHold(
   stretch?: Stretch,
 ): { hold: Hold | null; ready: boolean } {
   const [found, setFound] = useState<Found | null>(null)
+
+  // Um resultado por trecho: ao trocar, o tempo que falta vem atualizado do servidor.
+  const key = `${tripId}:${stretch?.origin}:${stretch?.destination}`
 
   useEffect(() => {
     if (!enabled) {
@@ -56,21 +59,21 @@ export function useActiveHold(
           .filter((reservation) => reservation.trip_id === tripId)
           .map(toHold)
           .filter((candidate): candidate is Hold => candidate !== null)
-        setFound({ tripId, holds })
+        setFound({ key, holds })
       })
       .catch(() => {
         if (!controller.signal.aborted) {
-          setFound({ tripId, holds: [] })
+          setFound({ key, holds: [] })
         }
       })
     return () => controller.abort()
-  }, [tripId, enabled])
+  }, [tripId, enabled, key])
 
   if (!enabled) {
     return { hold: null, ready: true }
   }
-  const mine = found?.tripId === tripId ? found : null
-  // O trecho é filtrado aqui, e não na consulta: trocar de trecho não pede a lista de novo.
+  const mine = found?.key === key ? found : null
+  // A API devolve todas as reservas da pessoa: o trecho é filtrado aqui.
   const hold = mine?.holds.find(
     (candidate) =>
       stretch === undefined ||

@@ -123,25 +123,27 @@ function SeatPicker({ tripId, stretch }: { tripId: number; stretch: Stretch | un
 
   function changeStretch(next: Stretch) {
     setNotice(null)
+    // O painel é do trecho anterior; ao voltar, a reserva é lida de novo do servidor.
+    setHold(null)
     // replace: o botão voltar continua levando à busca, e não a cada trecho já visto.
     void navigate(`${location.pathname}?de=${next.origin}&ate=${next.destination}`, {
       replace: true,
     })
   }
 
-  if (active && seconds !== null) {
-    return seconds > 0 ? (
-      <HoldPanel hold={active} seconds={seconds} />
-    ) : (
-      <div className="quadro quadro-estado">
-        <ErrorMessage>Sua reserva expirou.</ErrorMessage>
-        <button type="button" className="botao botao-quadro" onClick={chooseAnother}>
-          Escolher outro assento
-        </button>
-      </div>
-    )
-  }
   function seats() {
+    if (active && seconds !== null) {
+      return seconds > 0 ? (
+        <HoldPanel hold={active} seconds={seconds} />
+      ) : (
+        <div className="quadro quadro-estado">
+          <ErrorMessage>Sua reserva expirou.</ErrorMessage>
+          <button type="button" className="botao botao-quadro" onClick={chooseAnother}>
+            Escolher outro assento
+          </button>
+        </div>
+      )
+    }
     if (state.status === 'loading' || !resumed.ready) {
       return <p role="status">Carregando assentos</p>
     }
