@@ -157,3 +157,18 @@ describe('PaymentPage: pagar', () => {
     expect(screen.queryByRole('group', { name: 'Modo demonstração' })).toBeNull()
   })
 })
+
+it.each([
+  ['cancelled', 'Esta reserva foi cancelada.'],
+  ['expired', 'Sua reserva expirou.'],
+] as const)('reserva %s oferece outro assento no mesmo trecho', async (status, message) => {
+  stubPaymentApi([], reservationOf({ status, origin_position: 2, destination_position: 3 }))
+  renderPayment()
+
+  expect(await screen.findByText(message)).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Escolher outro assento' })).toHaveAttribute(
+    'href',
+    '/viagens/7?de=2&ate=3',
+  )
+  expect(screen.queryByRole('button', { name: 'Pagar' })).toBeNull()
+})

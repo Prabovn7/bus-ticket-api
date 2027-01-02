@@ -29,6 +29,12 @@ function parseReservationId(raw: string | undefined): number | null {
 type Outcome =
   { kind: 'none' } | { kind: 'approved' } | { kind: 'pending' } | { kind: 'ended'; message: string }
 
+// Reserva que acabou: a saída é escolher outro assento no mesmo trecho.
+const ENDED_MESSAGES: Record<string, string> = {
+  cancelled: 'Esta reserva foi cancelada.',
+  expired: 'Sua reserva expirou.',
+}
+
 interface HeldReservationProps {
   reservation: Reservation
   onApproved: () => void
@@ -83,6 +89,10 @@ function ReservationSummary({ reservationId }: { reservationId: number }) {
     (outcome.kind === 'pending' && reservation.status === 'paid')
   ) {
     return <PaymentConfirmed reservation={reservation} />
+  }
+  const endedMessage = ENDED_MESSAGES[reservation.status]
+  if (endedMessage) {
+    return <ReservationEnded reservation={reservation} message={endedMessage} />
   }
   if (reservation.status !== 'held') {
     return (
