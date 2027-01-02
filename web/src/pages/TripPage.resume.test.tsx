@@ -39,7 +39,7 @@ function stubApi(list: Reservation[] | Response) {
   const listCalls: { auth: string | null }[] = []
   const fetchMock = vi.fn<typeof fetch>((input, init) => {
     const url = String(input)
-    if (url === '/api/trips/7/seats') {
+    if (url.startsWith('/api/trips/7/seats')) {
       return Promise.resolve(mapOf(7))
     }
     if (url === '/api/reservations') {
@@ -73,6 +73,24 @@ describe('TripPage: retomar o hold ao carregar', () => {
 
     expect(await screen.findByRole('group', { name: 'Escolha seu assento' })).toBeInTheDocument()
     expect(screen.queryByRole('timer')).toBeNull()
+  })
+
+  it('com outro trecho na URL, não mostra o hold e deixa escolher assento', async () => {
+    stubApi([reservation()])
+    renderAt('/viagens/7?de=2&ate=3')
+
+    expect(await screen.findByRole('group', { name: 'Escolha seu assento' })).toBeInTheDocument()
+    expect(screen.queryByRole('timer')).toBeNull()
+  })
+
+  it('com dois holds na viagem, retoma o do trecho que está na URL', async () => {
+    stubApi([
+      reservation(),
+      reservation({ id: 32, seat_number: 9, origin_position: 2, destination_position: 3 }),
+    ])
+    renderAt('/viagens/7?de=2&ate=3')
+
+    expect(await screen.findByText('Assento 9 reservado para você.')).toBeInTheDocument()
   })
 
   it('ignora reservas que não estão held (paga, cancelada, expirada)', async () => {

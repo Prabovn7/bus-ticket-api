@@ -54,7 +54,7 @@ function SeatPicker({ tripId, stretch }: { tripId: number; stretch: Stretch | un
   // O estado só muda na próxima renderização; o ref bloqueia um segundo envio no mesmo instante.
   const sending = useRef(false)
   const request = useRef<AbortController | null>(null)
-  const resumed = useActiveHold(tripId, status === 'authenticated')
+  const resumed = useActiveHold(tripId, status === 'authenticated', stretch)
   const [dismissedId, setDismissedId] = useState<number | null>(null)
   // O hold da tela: o que a pessoa acabou de criar ou o que o servidor devolveu ao carregar.
   const active = hold ?? (resumed.hold && resumed.hold.id !== dismissedId ? resumed.hold : null)

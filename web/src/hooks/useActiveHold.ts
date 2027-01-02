@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { listReservations } from '../api/reservations'
-import type { Hold, Reservation } from '../api/types'
+import type { Hold, Reservation, Stretch } from '../api/types'
 
 interface Found {
   tripId: number
-  hold: Hold | null
+  holds: Hold[]
 }
 
 /** Só uma reserva 'held' com prazo e tempo restante vira um hold que dá para retomar. */
@@ -31,7 +31,8 @@ export function toHold(reservation: Reservation): Hold | null {
 }
 
 /**
- * O hold ativo da pessoa nesta viagem, para retomar a contagem depois de recarregar.
+ * O hold ativo da pessoa neste trecho da viagem (sem trecho, qualquer um da viagem),
+ * para retomar a contagem depois de recarregar.
  *
  * Só consulta com `enabled` (pessoa logada). Se a consulta falhar, segue sem hold: a escolha
  * de assento continua funcionando. `ready` é falso só enquanto a consulta está em andamento.
@@ -40,6 +41,7 @@ export function toHold(reservation: Reservation): Hold | null {
 export function useActiveHold(
   tripId: number,
   enabled: boolean,
+  stretch?: Stretch,
 ): { hold: Hold | null; ready: boolean } {
   const [found, setFound] = useState<Found | null>(null)
 
@@ -50,16 +52,15 @@ export function useActiveHold(
     const controller = new AbortController()
     listReservations(controller.signal)
       .then((reservations) => {
-        const hold =
-          reservations
-            .filter((reservation) => reservation.trip_id === tripId)
-            .map(toHold)
-            .find((candidate): candidate is Hold => candidate !== null) ?? null
-        setFound({ tripId, hold })
+        const holds = reservations
+          .filter((reservation) => reservation.trip_id === tripId)
+          .map(toHold)
+          .filter((candidate): candidate is Hold => candidate !== null)
+        setFound({ tripId, holds })
       })
       .catch(() => {
         if (!controller.signal.aborted) {
-          setFound({ tripId, hold: null })
+          setFound({ tripId, holds: [] })
         }
       })
     return () => controller.abort()
@@ -69,5 +70,12 @@ export function useActiveHold(
     return { hold: null, ready: true }
   }
   const mine = found?.tripId === tripId ? found : null
-  return { hold: mine?.hold ?? null, ready: mine !== null }
+  // O trecho é filtrado aqui, e não na consulta: trocar de trecho não pede a lista de novo.
+  const hold = mine?.holds.find(
+    (candidate) =>
+      stretch === undefined ||
+      (candidate.origin_position === stretch.origin &&
+        candidate.destination_position === stretch.destination),
+  )
+  return { hold: hold ?? null, ready: mine !== null }
 }
