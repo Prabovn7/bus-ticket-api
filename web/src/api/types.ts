@@ -58,7 +58,7 @@ export interface Stretch {
 export interface TripStretch extends Stretch {
   tripId: number
 }
-export type SeatState = 'free' | 'held' | 'taken'
+export type SeatState = 'free' | 'held' | 'taken' | 'partial'
 
 export interface Seat {
   seat_number: number

@@ -71,6 +71,18 @@ describe('SeatGrid', () => {
     expect(radio('Assento 6, ocupado')).toBeDisabled()
   })
 
+  it('o assento ocupado só em outra parte da viagem continua à venda neste trecho', async () => {
+    const onSelect = vi.fn()
+    const seats: Seat[] = [{ seat_number: 1, status: 'partial' }]
+    render(<SeatGrid seats={seats} selected={null} onSelect={onSelect} />)
+
+    const seat = radio('Assento 1, livre neste trecho')
+    await userEvent.click(seat)
+
+    expect(seat).toBeEnabled()
+    expect(onSelect).toHaveBeenCalledWith(1)
+  })
+
   it('marca só o assento selecionado', () => {
     const { container } = render(<SeatGrid seats={seatsOf()} selected={7} onSelect={() => {}} />)
 

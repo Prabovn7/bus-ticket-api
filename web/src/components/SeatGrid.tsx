@@ -16,6 +16,7 @@ const SPOKEN: Record<Seat['status'], string> = {
   free: 'livre',
   held: 'reservado por outra pessoa',
   taken: 'ocupado',
+  partial: 'livre neste trecho',
 }
 
 // Marcas visuais além da cor; o leitor de tela usa só o nome acessível do radio.
@@ -48,7 +49,7 @@ function SeatGrid({ seats, selected, onSelect }: SeatGridProps) {
           name={groupName}
           value={seat.seat_number}
           checked={seat.seat_number === selected}
-          disabled={seat.status !== 'free'}
+          disabled={seat.status === 'held' || seat.status === 'taken'}
           onChange={() => onSelect(seat.seat_number)}
           aria-label={`Assento ${seat.seat_number}, ${SPOKEN[seat.status]}`}
         />
