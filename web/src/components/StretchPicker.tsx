@@ -1,5 +1,6 @@
 import type { Stop, Stretch, TripDetail } from '../api/types'
 import { formatBRL, formatClock } from '../lib/formatting'
+import StopsLine from './StopsLine'
 
 interface StretchPickerProps {
   trip: TripDetail
@@ -38,6 +39,7 @@ function StretchPicker({ trip, stretch, disabled, onChange }: StretchPickerProps
 
   return (
     <div className="trecho">
+      <StopsLine stops={trip.stops} stretch={current} />
       <div className="campo">
         <label htmlFor="trecho-origem">Origem</label>
         <select
